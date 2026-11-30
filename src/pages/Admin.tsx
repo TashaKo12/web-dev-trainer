@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { CalendarClock, Check, AlertTriangle, ChevronDown, Clock, Copy, Crown, Download, Eye, EyeOff, KeyRound, Pencil, RefreshCw, Trash2, Search, Star, Target, Users, X } from "lucide-react";
+import { CalendarClock, Check, AlertTriangle, ChevronDown, Clock, Copy, Crown, Download, Eye, EyeOff, GraduationCap, KeyRound, MessageCircleQuestion, Pencil, RefreshCw, Trash2, Search, Star, Target, Users, X } from "lucide-react";
 import { cloudAvailable, getAdminSession, rpc, setAdminSession } from "../lib/cloud";
 import { HUB_URL } from "../lib/cloudConfig";
 import { buildActivity, formatDate, formatDuration, readReports, totalPoints, type TopicReport } from "../lib/reports";
 import { markKey, withMarks, type Marks } from "../lib/marks";
 import { describeTask, MISTAKES_KEY } from "../lib/mistakes";
 import { trainers } from "../trainers/registry";
+import { FIELD_LABELS, type RequestField, type Teacher, type TeacherRequest } from "../lib/teachers";
 
 // Author-only page: progress of every participant. The data comes from the server only for the admin code.
 
@@ -27,11 +28,16 @@ type Row = {
   updated_at: string;
   data: Record<string, string>;
   marks?: Marks;
+  /** the teacher the student chose (empty until the server is updated) */
+  teacher_id?: string | null;
+  requests?: TeacherRequest[];
 };
-type Overview = { admin: string; participants: Row[]; resets?: Record<string, string> };
+type Overview = { admin: string; admin_id?: string; teachers?: Teacher[]; participants: Row[]; resets?: Record<string, string> };
 
 type Participant = {
   marks: Marks;
+  /** the chosen teacher's name, null if not chosen */
+  teacher: string | null;
   row: Row;
   label: string;
   reports: TopicReport[];
@@ -50,7 +56,7 @@ function plural(n: number, one: string, few: string, many: string) {
 const fmtCode = (c: string) => c.match(/.{1,4}/g)?.join("-") ?? c;
 const normalize = (s: string) => s.toUpperCase().replace(/[^A-Z0-9]/g, "");
 
-function toParticipant(row: Row): Participant {
+function toParticipant(row: Row, teachers: Teacher[]): Participant {
   // the teacher's marks count right away, even before the student's device picks them up
   const data = withMarks(row.data ?? {}, row.marks);
   const get = (k: string) => (typeof data[k] === "string" ? data[k] : null);
@@ -58,6 +64,7 @@ function toParticipant(row: Row): Participant {
   const lastAt = reports.map((r) => r.lastAt).filter((d): d is string => !!d).sort().pop() ?? row.updated_at;
   return {
     marks: row.marks ?? {},
+    teacher: teachers.find((t) => t.id === row.teacher_id)?.name ?? null,
     row,
     label: row.name ? `${row.name} ${row.surname3 ?? ""}.` : "Без имени",
     reports,
@@ -99,6 +106,9 @@ type Actions = {
   mark: (code: string, keys: string[]) => Promise<void>;
   /** Starts counting mistakes on a task (or "*" — all tasks) from zero. */
   resetMistakes: (key: string) => Promise<void>;
+  /** Asks the student to check their data; they see it the next time they open the site. */
+  request: (code: string, fields: RequestField[], question: string) => Promise<void>;
+  deleteRequest: (id: string) => Promise<void>;
 };
 
 const FIELD =
@@ -187,6 +197,102 @@ function Manage({ p, actions }: { p: Participant; actions: Actions }) {
         <Trash2 className="h-4 w-4" strokeWidth={2} />
         Удалить аккаунт
       </button>
+    </div>
+  );
+}
+
+/** «Уточнить данные»: what to ask, the open request and the student's answers. */
+function Requests({ p, actions }: { p: Participant; actions: Actions }) {
+  const list = p.row.requests ?? [];
+  const [open, setOpen] = useState(false);
+  const [fields, setFields] = useState<RequestField[]>([]);
+  const [question, setQuestion] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function send() {
+    if (!fields.length && !question.trim()) return setError("Отметь, что уточнить, или напиши вопрос.");
+    setBusy(true);
+    setError(null);
+    try {
+      await actions.request(p.row.code, fields, question.trim());
+      setOpen(false);
+      setFields([]);
+      setQuestion("");
+    } catch (e) {
+      setError(e instanceof Error && /[а-я]/i.test(e.message) ? e.message : "Не получилось отправить. Проверь интернет и попробуй ещё раз.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const what = (r: TeacherRequest) => [...r.fields.map((f) => FIELD_LABELS[f]?.toLowerCase() ?? f), ...(r.question ? ["вопрос"] : [])].join(", ");
+
+  return (
+    <div className="space-y-2">
+      {list.map((r) => (
+        <div key={r.id} className={`rounded-2xl p-3 ${r.answered_at ? "bg-emerald-50" : "bg-amber-50"}`}>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <MessageCircleQuestion className={`h-4 w-4 ${r.answered_at ? "text-emerald-600" : "text-amber-600"}`} strokeWidth={2} />
+            <span className="font-bold text-slate-700">
+              {r.answered_at ? "Ученик ответил" : "Ждёт ответа"} · {what(r)}
+            </span>
+            <span className="text-xs text-slate-400">
+              {r.teacher}, {formatDate(r.created_at)}
+              {r.answered_at && ` → ответ ${formatDate(r.answered_at)}`}
+            </span>
+            <span className="ml-auto">
+              <ConfirmButton small label={r.answered_at ? "Убрать" : "Отменить"} confirm="Точно?" onConfirm={() => actions.deleteRequest(r.id)} />
+            </span>
+          </div>
+          {r.question && <p className="mt-1 whitespace-pre-wrap text-slate-600">Вопрос: {r.question}</p>}
+          {r.answer && <p className="mt-1 whitespace-pre-wrap font-bold text-slate-800">Ответ: {r.answer}</p>}
+        </div>
+      ))}
+
+      {open ? (
+        <form
+          className="rounded-2xl bg-slate-50 p-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            send();
+          }}
+        >
+          <p className="mb-2 font-bold text-slate-700">Что уточнить? Ученик увидит запрос, когда в следующий раз откроет сайт.</p>
+          <div className="mb-2 flex flex-wrap gap-4">
+            {(Object.keys(FIELD_LABELS) as RequestField[]).map((f) => (
+              <label key={f} className="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={fields.includes(f)}
+                  onChange={(e) => setFields((x) => (e.target.checked ? [...x, f] : x.filter((y) => y !== f)))}
+                  className="h-4 w-4 accent-[#4d16c9]"
+                />
+                {FIELD_LABELS[f]}
+              </label>
+            ))}
+          </div>
+          <label className="block">
+            <span className="mb-1 block text-xs font-bold text-slate-500">Вопрос ученику (если нужно)</span>
+            <textarea value={question} onChange={(e) => setQuestion(e.target.value)} maxLength={500} rows={2} placeholder="Например: в какой группе ты занимаешься?" className={`${FIELD} w-full`} />
+          </label>
+          {list.some((r) => !r.answered_at) && <p className="mt-1 text-xs text-slate-500">Новый запрос заменит тот, что ещё ждёт ответа.</p>}
+          <div className="mt-2 flex flex-wrap gap-2">
+            <button type="submit" disabled={busy} className={BTN_MAIN}>
+              {busy ? "Отправляю…" : "Отправить запрос"}
+            </button>
+            <button type="button" onClick={() => setOpen(false)} className={BTN_SECOND}>
+              Отмена
+            </button>
+          </div>
+          {error && <p className="mt-2 text-sm font-bold text-rose-600">{error}</p>}
+        </form>
+      ) : (
+        <button type="button" onClick={() => setOpen(true)} className={BTN_SECOND}>
+          <MessageCircleQuestion className="h-4 w-4" strokeWidth={2} />
+          Уточнить данные
+        </button>
+      )}
     </div>
   );
 }
@@ -289,9 +395,11 @@ function ParticipantDetail({ p, actions }: { p: Participant; actions: Actions })
         <span>Код: <span className="font-mono font-bold text-slate-700">{fmtCode(p.row.code)}</span></span>
         <span>Зарегистрирован: {formatDate(p.row.created_at)}</span>
         <span>Последнее сохранение: {formatDate(p.row.updated_at)}</span>
+        <span>Педагог: {p.teacher ?? "не выбран"}</span>
       </div>
 
       <Manage key={`${p.row.name}-${p.row.surname3}`} p={p} actions={actions} />
+      <Requests p={p} actions={actions} />
 
       <div>
         <p className="mb-2 font-extrabold text-slate-800">Последние задания</p>
@@ -524,7 +632,29 @@ function downloadBackup(data: Overview) {
 function Dashboard({ data, onRefresh, busy, actions }: { data: Overview; onRefresh: () => void; busy: boolean; actions: Actions }) {
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState<string | null>(null);
-  const people = useMemo(() => data.participants.map(toParticipant), [data]);
+  const everyone = useMemo(() => data.participants.map((r) => toParticipant(r, data.teachers ?? [])), [data]);
+  const mineCount = everyone.filter((p) => p.row.teacher_id && p.row.teacher_id === data.admin_id).length;
+  // a teacher with students of their own starts on them; the choice stays for this browser
+  const [scope, setScope] = useState<"mine" | "all">(() => {
+    try {
+      const saved = localStorage.getItem("admin-scope");
+      if (saved === "mine" || saved === "all") return saved;
+    } catch {
+      // storage blocked
+    }
+    return mineCount ? "mine" : "all";
+  });
+  const pickScope = (s: "mine" | "all") => {
+    setScope(s);
+    try {
+      localStorage.setItem("admin-scope", s);
+    } catch {
+      // storage blocked
+    }
+  };
+  const people = scope === "mine" && data.admin_id ? everyone.filter((p) => p.row.teacher_id === data.admin_id) : everyone;
+  const waiting = everyone.filter((p) => p.row.requests?.some((r) => !r.answered_at)).length;
+  const answered = everyone.filter((p) => p.row.requests?.some((r) => r.answered_at)).length;
 
   const now = Date.now();
   const active = people.filter((p) => now - new Date(p.lastAt).getTime() < WEEK).length;
@@ -559,11 +689,37 @@ function Dashboard({ data, onRefresh, busy, actions }: { data: Overview; onRefre
           </h1>
           <p className="mt-2 flex flex-wrap items-center gap-1.5 text-slate-500 dark:text-slate-400">
             <Crown className="h-4 w-4 text-amber-400" strokeWidth={2} aria-label="Админ" />
-            <span className="font-bold text-slate-700 dark:text-slate-200">{data.admin}</span> · прогресс всех участников
+            <span className="font-bold text-slate-700 dark:text-slate-200">{data.admin}</span> · {scope === "mine" && data.admin_id ? "ученики, которые выбрали тебя" : "прогресс всех участников"}
           </p>
           <div className="mt-3">
             <TeacherKey />
           </div>
+          {data.admin_id && (
+            <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
+              <GraduationCap className="h-4 w-4 text-slate-400" strokeWidth={2} />
+              {(
+                [
+                  ["mine", `Мои ученики (${mineCount})`],
+                  ["all", `Все (${everyone.length})`],
+                ] as const
+              ).map(([k, label]) => (
+                <button
+                  key={k}
+                  type="button"
+                  onClick={() => pickScope(k)}
+                  aria-pressed={scope === k}
+                  className={`rounded-full border-2 px-3 py-1 font-bold ${scope === k ? "border-[#4d16c9] bg-[#4d16c9] text-white" : "border-slate-200 text-slate-600"}`}
+                >
+                  {label}
+                </button>
+              ))}
+              {(waiting > 0 || answered > 0) && (
+                <span className="text-xs text-slate-500">
+                  Запросы: ждут ответа {waiting}, с ответом {answered}
+                </span>
+              )}
+            </div>
+          )}
         </div>
         <div className="flex flex-wrap gap-2">
           <button type="button" onClick={() => downloadBackup(data)} className={BTN_SECOND} title="Файл с прогрессом всех учеников. В нём имена и коды — никому не передавай.">
@@ -628,7 +784,9 @@ function Dashboard({ data, onRefresh, busy, actions }: { data: Overview; onRefre
           </label>
         </div>
         {shown.length === 0 ? (
-          <p className="text-sm text-slate-500">{people.length ? "Никого не нашлось." : "Пока никто не получил код участника."}</p>
+          <p className="text-sm text-slate-500">
+            {people.length ? "Никого не нашлось." : scope === "mine" && everyone.length ? "Тебя пока не выбрал ни один ученик. Ученики выбирают педагога в «Моём прогрессе»." : "Пока никто не получил код участника."}
+          </p>
         ) : (
           <div className="space-y-2">
             {shown.map((p) => (
@@ -640,6 +798,9 @@ function Dashboard({ data, onRefresh, busy, actions }: { data: Overview; onRefre
                 >
                   <span className="min-w-[9rem] font-extrabold text-slate-800">{p.label}</span>
                   <span className="font-mono text-xs text-slate-400">{fmtCode(p.row.code)}</span>
+                  {scope === "all" && p.teacher && <span className="rounded-full bg-amber-50 px-2 py-0.5 text-xs font-bold text-amber-700">{p.teacher}</span>}
+                  {p.row.requests?.some((r) => !r.answered_at) && <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-800">ждёт ответа</span>}
+                  {p.row.requests?.some((r) => r.answered_at) && <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-bold text-emerald-700">есть ответ</span>}
                   <span className="text-slate-600">{plural(p.points, "очко", "очка", "очков")}</span>
                   <span className="text-slate-600">{plural(p.solved, "уровень", "уровня", "уровней")}</span>
                   <span className="text-slate-600">{formatDuration(p.time)}</span>
@@ -712,6 +873,21 @@ export function Admin() {
           mark: async (target, keys) => {
             const ok = await rpc<boolean>("admin_mark", { p_admin: code, p_code: target, p_keys: keys });
             if (!ok) throw new Error("Такого аккаунта уже нет.");
+            await load(code);
+          },
+          request: async (target, fields, question) => {
+            let ok: boolean | null;
+            try {
+              ok = await rpc<boolean>("admin_request", { p_admin: code, p_code: target, p_fields: fields, p_question: question || null });
+            } catch (e) {
+              if (e instanceof Error && / 404$/.test(e.message)) throw new Error("Сначала обнови базу: supabase/update-2026-11-30-teacher-requests.sql.");
+              throw e;
+            }
+            if (!ok) throw new Error("Такого аккаунта уже нет.");
+            await load(code);
+          },
+          deleteRequest: async (id) => {
+            await rpc<boolean>("admin_delete_request", { p_admin: code, p_id: id });
             await load(code);
           },
           remove: async (target) => {

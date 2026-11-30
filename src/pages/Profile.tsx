@@ -9,6 +9,7 @@ import { loadItem, useConsent, useTotalPoints } from "../lib/storage";
 import { buildActivity, formatDate, formatDuration, readReports, type Activity, type TopicReport } from "../lib/reports";
 import { applyRestoreCode, makeRestoreCode } from "../lib/backup";
 import { CatalogBanner } from "../components/CatalogBanner";
+import { MyTeacher } from "../components/MyTeacher";
 
 const CARD =
   "rounded-xl border border-[#e6e7ee] bg-white p-6 shadow-sm sm:p-8 dark:border-slate-800";
@@ -353,6 +354,9 @@ export function Profile() {
           <StatCard icon={CalendarClock} label="Последнее занятие" value={lastAt ? formatDate(lastAt, false) : "—"} />
         </div>
       </div>
+
+      {/* the teacher has no participant code: choosing a teacher is for students only */}
+      {cloudAvailable && !getAdminSession() && <MyTeacher className={CARD} />}
 
       <GamePanel />
 

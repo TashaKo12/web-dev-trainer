@@ -192,6 +192,12 @@ export function getOwner(): Owner | null {
   }
 }
 
+/** The name changed on the server (the student answered the teacher's request). */
+export function setOwner(o: Owner) {
+  saveItem(CLOUD_OWNER_KEY, JSON.stringify(o));
+  accountChanged();
+}
+
 export function formatOwner(o: Owner) {
   return `${o.name} ${o.surname3}.`;
 }

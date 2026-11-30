@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { TeacherRequestDialog } from "./TeacherRequestDialog";
 import { trainers } from "../trainers/registry";
 import { setTimeTopic } from "../lib/timeTracker";
 import { Link, Outlet, useLocation } from "react-router-dom";
@@ -128,6 +129,7 @@ export function Layout() {
         ) : null}
       </footer>
       {!locked && trainers.some((t) => t.path === pathname) && <PixelBuddy key={pathname} />}
+      <TeacherRequestDialog />
       {account && <GameToast />}
     </div>
   );
