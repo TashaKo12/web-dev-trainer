@@ -34,6 +34,8 @@ export function useSyncState() {
   );
 }
 
+export const TOO_MANY = "Слишком много неверных кодов с этого интернета. Подожди 10 минут и попробуй снова.";
+
 export async function rpc<T>(fn: string, body: Record<string, unknown>, keepalive = false): Promise<T | null> {
   const res = await fetch(`${CLOUD.url.replace(/\/$/, "")}/rest/v1/rpc/${fn}`, {
     method: "POST",
@@ -41,7 +43,12 @@ export async function rpc<T>(fn: string, body: Record<string, unknown>, keepaliv
     body: JSON.stringify(body),
     keepalive,
   });
-  if (!res.ok) throw new Error(`cloud ${fn} failed: ${res.status}`);
+  if (!res.ok) {
+    const text = await res.text().catch(() => "");
+    // the database blocks an address that tried too many wrong codes
+    if (text.includes("too many attempts")) throw new Error(TOO_MANY);
+    throw new Error(`cloud ${fn} failed: ${res.status}`);
+  }
   const text = await res.text();
   return text ? (JSON.parse(text) as T) : null;
 }
@@ -225,7 +232,8 @@ export async function restoreFromCloud(input: string) {
   let found: { data: Record<string, string>; name: string | null; surname3: string | null } | null;
   try {
     found = await rpc("load_progress", { p_code: code });
-  } catch {
+  } catch (e) {
+    if (e instanceof Error && e.message === TOO_MANY) throw e;
     throw new Error("Не получилось связаться с сервером. Проверь интернет и попробуй ещё раз.");
   }
   if (!found) throw new Error("Такой код не найден. Проверь, что он введён без ошибок.");
