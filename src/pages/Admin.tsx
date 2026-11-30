@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { CalendarClock, Check, AlertTriangle, ChevronDown, Clock, Copy, Crown, Download, Eye, EyeOff, GraduationCap, KeyRound, MessageCircleQuestion, Pencil, RefreshCw, Trash2, Search, Star, Target, Users, X } from "lucide-react";
+import { CalendarClock, Check, AlertTriangle, ChevronDown, Clock, Copy, Crown, Download, Eye, EyeOff, GraduationCap, KeyRound, MessageCircleQuestion, Pencil, RefreshCw, Trash2, Search, Star, Target, UserCheck, Users, X } from "lucide-react";
 import { cloudAvailable, getAdminSession, rpc, setAdminSession } from "../lib/cloud";
 import { HUB_URL } from "../lib/cloudConfig";
 import { buildActivity, formatDate, formatDuration, readReports, totalPoints, type TopicReport } from "../lib/reports";
@@ -31,6 +31,8 @@ type Row = {
   /** the teacher the student chose (empty until the server is updated) */
   teacher_id?: string | null;
   requests?: TeacherRequest[];
+  /** false — a new account waits for a teacher's approval (missing until the server is updated) */
+  approved?: boolean;
 };
 type Overview = { admin: string; admin_id?: string; teachers?: Teacher[]; participants: Row[]; resets?: Record<string, string> };
 
@@ -109,6 +111,8 @@ type Actions = {
   /** Asks the student to check their data; they see it the next time they open the site. */
   request: (code: string, fields: RequestField[], question: string) => Promise<void>;
   deleteRequest: (id: string) => Promise<void>;
+  /** Approves a new account: the trainers open for the student. */
+  approve: (code: string) => Promise<void>;
 };
 
 const FIELD =
@@ -306,7 +310,7 @@ function topicKeys(r: TopicReport) {
 }
 
 /** A small action that asks once more before doing it. */
-function ConfirmButton({ label, confirm, onConfirm, small }: { label: string; confirm: string; onConfirm: () => Promise<void>; small?: boolean }) {
+function ConfirmButton({ label, confirm, onConfirm, small, danger }: { label: string; confirm: string; onConfirm: () => Promise<void>; small?: boolean; danger?: boolean }) {
   const [step, setStep] = useState<"idle" | "ask" | "busy" | "error">("idle");
   const base = small ? "px-2 py-0.5 text-[0.6875rem]" : "px-3 py-1 text-xs";
   if (step === "ask" || step === "busy") {
@@ -325,7 +329,7 @@ function ConfirmButton({ label, confirm, onConfirm, small }: { label: string; co
               setStep("error");
             }
           }}
-          className={`rounded-full bg-emerald-500 font-bold text-white disabled:opacity-50 ${base}`}
+          className={`rounded-full font-bold text-white disabled:opacity-50 ${danger ? "bg-rose-500" : "bg-emerald-500"} ${base}`}
         >
           {step === "busy" ? "…" : "Да"}
         </button>
@@ -341,10 +345,10 @@ function ConfirmButton({ label, confirm, onConfirm, small }: { label: string; co
       onClick={() => setStep("ask")}
       title={step === "error" ? "Не получилось — проверь интернет" : undefined}
       className={`inline-flex items-center gap-1 rounded-full border font-bold ${base} ${
-        step === "error" ? "border-rose-200 text-rose-600" : "border-emerald-200 text-emerald-700 hover:bg-emerald-50"
+        step === "error" || danger ? "border-rose-200 text-rose-600 hover:bg-rose-50" : "border-emerald-200 text-emerald-700 hover:bg-emerald-50"
       }`}
     >
-      <Check className={small ? "h-3 w-3" : "h-3.5 w-3.5"} strokeWidth={2.5} />
+      {danger ? <X className={small ? "h-3 w-3" : "h-3.5 w-3.5"} strokeWidth={2.5} /> : <Check className={small ? "h-3 w-3" : "h-3.5 w-3.5"} strokeWidth={2.5} />}
       {step === "error" ? "Ошибка, ещё раз" : label}
     </button>
   );
@@ -619,6 +623,61 @@ function Mistakes({ people, resets, actions }: { people: Participant[]; resets: 
   );
 }
 
+/** New accounts waiting for approval: the ones who chose this teacher come first. */
+function Waiting({ people, adminId, actions }: { people: Participant[]; adminId?: string; actions: Actions }) {
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  if (!people.length) return null;
+  const sorted = [...people].sort((a, b) => Number(b.row.teacher_id === adminId) - Number(a.row.teacher_id === adminId) || a.row.created_at.localeCompare(b.row.created_at));
+  async function approve(code: string) {
+    setBusy(code);
+    setError(null);
+    try {
+      await actions.approve(code);
+    } catch {
+      setError("Не получилось подтвердить. Проверь интернет и попробуй ещё раз.");
+    } finally {
+      setBusy(null);
+    }
+  }
+  return (
+    <div className={`${CARD} border-amber-300`}>
+      <h2 className="mb-1 flex items-center gap-2 text-xl font-extrabold text-slate-800">
+        <UserCheck className="h-5 w-5 text-amber-500" strokeWidth={2} />
+        Ждут подтверждения ({people.length})
+      </h2>
+      <p className="mb-4 text-sm text-slate-500">Новые ученики. Тренажёры откроются им, когда ты подтвердишь регистрацию. «Отклонить» удаляет аккаунт.</p>
+      <div className="space-y-2">
+        {sorted.map((p) => (
+          <div key={p.row.code} className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl border-2 border-slate-200 bg-white p-3 text-sm">
+            <span className="min-w-[9rem] font-extrabold text-slate-800">{p.label}</span>
+            <span className="font-mono text-xs text-slate-400">{fmtCode(p.row.code)}</span>
+            {p.row.teacher_id === adminId ? (
+              <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-800">выбрал(а) тебя</span>
+            ) : (
+              p.teacher && <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-bold text-slate-600">педагог: {p.teacher}</span>
+            )}
+            <span className="text-xs text-slate-400">{formatDate(p.row.created_at)}</span>
+            <span className="ml-auto flex items-center gap-2">
+              <button
+                type="button"
+                disabled={busy === p.row.code}
+                onClick={() => approve(p.row.code)}
+                className="inline-flex items-center gap-1 rounded-full bg-emerald-500 px-3 py-1 text-xs font-bold text-white hover:bg-emerald-600 disabled:opacity-50"
+              >
+                <Check className="h-3.5 w-3.5" strokeWidth={2.5} />
+                {busy === p.row.code ? "…" : "Подтвердить"}
+              </button>
+              <ConfirmButton danger label="Отклонить" confirm="Удалить аккаунт?" onConfirm={() => actions.remove(p.row.code)} />
+            </span>
+          </div>
+        ))}
+      </div>
+      {error && <p className="mt-3 text-sm font-bold text-rose-600">{error}</p>}
+    </div>
+  );
+}
+
 /** The whole progress of every student as a file on the teacher's computer (it holds names and codes). */
 function downloadBackup(data: Overview) {
   const url = URL.createObjectURL(new Blob([JSON.stringify({ at: new Date().toISOString(), participants: data.participants }, null, 1)], { type: "application/json" }));
@@ -632,7 +691,10 @@ function downloadBackup(data: Overview) {
 function Dashboard({ data, onRefresh, busy, actions }: { data: Overview; onRefresh: () => void; busy: boolean; actions: Actions }) {
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState<string | null>(null);
-  const everyone = useMemo(() => data.participants.map((r) => toParticipant(r, data.teachers ?? [])), [data]);
+  const all = useMemo(() => data.participants.map((r) => toParticipant(r, data.teachers ?? [])), [data]);
+  // new accounts waiting for approval are listed apart and not counted until approved
+  const everyone = all.filter((p) => p.row.approved !== false);
+  const waitingApproval = all.filter((p) => p.row.approved === false);
   const mineCount = everyone.filter((p) => p.row.teacher_id && p.row.teacher_id === data.admin_id).length;
   // a teacher with students of their own starts on them; the choice stays for this browser
   const [scope, setScope] = useState<"mine" | "all">(() => {
@@ -731,6 +793,8 @@ function Dashboard({ data, onRefresh, busy, actions }: { data: Overview; onRefre
           </button>
         </div>
       </div>
+
+      <Waiting people={waitingApproval} adminId={data.admin_id} actions={actions} />
 
       <div className={CARD}>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -888,6 +952,17 @@ export function Admin() {
           },
           deleteRequest: async (id) => {
             await rpc<boolean>("admin_delete_request", { p_admin: code, p_id: id });
+            await load(code);
+          },
+          approve: async (target) => {
+            let ok: boolean | null;
+            try {
+              ok = await rpc<boolean>("admin_approve", { p_admin: code, p_code: target });
+            } catch (e) {
+              if (e instanceof Error && / 404$/.test(e.message)) throw new Error("Сначала обнови базу: supabase/update-2026-11-30-approval.sql.");
+              throw e;
+            }
+            if (ok === null) throw new Error("empty");
             await load(code);
           },
           remove: async (target) => {

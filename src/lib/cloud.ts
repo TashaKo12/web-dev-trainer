@@ -4,7 +4,7 @@ import { flush as flushTime, TIME_KEY } from "./timeTracker";
 import { applyMarksLocally, type Marks } from "./marks";
 import { changedKeys, mergeData } from "./merge";
 import { DRAFTS_KEY, flushDrafts } from "./drafts";
-import { applyValues, CLOUD_CODE_KEY, CLOUD_OWNER_KEY, exportData, getConsent, importData, loadItem, onSave, removeItem, resetDevice, saveItem, setConsent } from "./storage";
+import { applyValues, CLOUD_CODE_KEY, CLOUD_OWNER_KEY, exportData, importData, loadItem, onSave, removeItem, resetDevice, saveItem } from "./storage";
 
 // Progress stored on the server under a short participant code (e.g. K7QM-2XWD),
 // so the same progress opens on any computer. Turned on only by an explicit opt-in.
@@ -65,6 +65,30 @@ export function getCloudCode() {
   return loadItem(CLOUD_CODE_KEY);
 }
 
+/** A new account waits until a teacher approves it. Kept outside "wdt:" so it never goes into the progress itself.
+ *  The value is the chosen teacher's first name (may be empty); no key — approved. */
+export const PENDING_KEY = "cloud-pending";
+
+export function getPending(): string | null {
+  try {
+    return localStorage.getItem(PENDING_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function setPending(approved: boolean | undefined, teacher: string | null | undefined) {
+  const before = getPending();
+  const after = approved === false ? (teacher ?? "") : null;
+  try {
+    if (after === null) localStorage.removeItem(PENDING_KEY);
+    else localStorage.setItem(PENDING_KEY, after);
+  } catch {
+    // storage blocked
+  }
+  if (before !== after) accountChanged();
+}
+
 
 // ── who is signed in on this device ──
 const accountListeners = new Set<() => void>();
@@ -85,7 +109,7 @@ export function useAccount() {
     () => accountVersion,
   );
   const code = getCloudCode();
-  return code ? { code, owner: getOwner() } : null;
+  return code ? { code, owner: getOwner(), pending: getPending() } : null;
 }
 
 /** Saves everything to the server, then forgets the participant on this device. Throws if saving failed, unless forced. */
@@ -150,8 +174,9 @@ async function doSync() {
   setState({ status: "saving", at: state.at });
   try {
     // the account may hold more (another computer): join both copies first, then save the joint one
-    const found = await rpc<{ data: Record<string, string> }>("load_progress", { p_code: code });
+    const found = await rpc<{ data: Record<string, string>; approved?: boolean; teacher?: string | null }>("load_progress", { p_code: code });
     if (getCloudCode() !== code) return; // signed out meanwhile
+    setPending(found?.approved, found?.teacher);
     let ok: boolean | null = false;
     if (found) {
       const cloud = Object.fromEntries(Object.entries(found.data ?? {}).filter(([, v]) => typeof v === "string"));
@@ -178,12 +203,6 @@ export type Owner = { name: string; surname3: string };
 const NAME_RE = /^[A-Za-zА-Яа-яЁё][A-Za-zА-Яа-яЁё -]{0,29}$/;
 const SURNAME_RE = /^[A-Za-zА-Яа-яЁё]{3}$/;
 
-const capitalize = (s: string) =>
-  s
-    .trim()
-    .toLowerCase()
-    .replace(/(^|[\s-])([a-zа-яё])/g, (_, sep: string, ch: string) => sep + ch.toUpperCase());
-
 export function checkOwner(name: string, surname3: string): string | null {
   if (!NAME_RE.test(name.trim())) return "Напиши имя буквами, например: Таня.";
   if (!SURNAME_RE.test(surname3.trim())) return "Нужны ровно три первые буквы фамилии, например: Кон.";
@@ -209,27 +228,12 @@ export function formatOwner(o: Owner) {
   return `${o.name} ${o.surname3}.`;
 }
 
-/** Registers a participant: the server invents a unique permanent code and stores the current progress under it. */
-export async function createCloudCode(name: string, surname3: string) {
-  const problem = checkOwner(name, surname3);
-  if (problem) throw new Error(problem);
-  if (getConsent() !== "granted") setConsent("granted");
-  const owner = { name: capitalize(name), surname3: capitalize(surname3) };
-  const code = await rpc<string>("create_participant", { p_name: owner.name, p_surname3: owner.surname3, p_data: exportData() });
-  if (!code) throw new Error("Сервер не выдал код. Попробуй ещё раз.");
-  saveItem(CLOUD_OWNER_KEY, JSON.stringify(owner));
-  saveItem(CLOUD_CODE_KEY, code);
-  setState({ status: "saved", at: new Date().toISOString() });
-  accountChanged();
-  return code;
-}
-
 export async function restoreFromCloud(input: string) {
   const code = normalizeCode(input);
   if (code.length !== 8 || [...code].some((c) => !ALPHABET.includes(c))) {
     throw new Error("Код участника состоит из 8 букв и цифр, например K7QM-2XWD.");
   }
-  let found: { data: Record<string, string>; name: string | null; surname3: string | null } | null;
+  let found: { data: Record<string, string>; name: string | null; surname3: string | null; approved?: boolean; teacher?: string | null } | null;
   try {
     found = await rpc("load_progress", { p_code: code });
   } catch (e) {
@@ -240,6 +244,7 @@ export async function restoreFromCloud(input: string) {
   importData(found.data);
   if (found.name && found.surname3) saveItem(CLOUD_OWNER_KEY, JSON.stringify({ name: found.name, surname3: found.surname3 }));
   saveItem(CLOUD_CODE_KEY, code);
+  setPending(found.approved, found.teacher);
   accountChanged();
 }
 

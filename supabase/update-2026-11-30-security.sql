@@ -244,6 +244,8 @@ declare
   f regprocedure;
   allowed text[] := array[
     'public.create_participant(text, text, jsonb)',
+    'public.create_participant(text, text, jsonb, uuid)',
+    'public.admin_approve(text, text)',
     'public.save_progress(text, jsonb)',
     'public.load_progress(text)',
     'public.load_marks(text)',

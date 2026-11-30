@@ -113,6 +113,7 @@ export function resetDevice() {
       if (k && k !== "theme" && (k.startsWith("wdt:") || k.startsWith("theory-read:") || k.startsWith("slide:") || LEGACY_KEYS.includes(k))) keys.push(k);
     }
     keys.forEach((k) => localStorage.removeItem(k));
+    localStorage.removeItem("cloud-pending"); // the account waiting for approval goes with it
   } catch {
     // nothing stored
   }

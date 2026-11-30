@@ -7,7 +7,7 @@ import { Blocks, Layers, UserRound, type LucideIcon } from "lucide-react";
 import { AnimatedBackground } from "./AnimatedBackground";
 import { PointsBadge } from "./PointsBadge";
 import { AccountButton } from "./AccountButton";
-import { SignInGate } from "./SignInGate";
+import { ApprovalGate, SignInGate } from "./SignInGate";
 import { PixelBuddy } from "./PixelBuddy";
 import { GameToast } from "./GameToast";
 import { formatCode, getAdminSession, useAccount } from "../lib/cloud";
@@ -48,9 +48,11 @@ export function Layout() {
   const account = useAccount();
   // trainers open only for signed-in students (or the teacher); the teacher dashboard checks its own code
   const locked = !account && !getAdminSession() && pathname !== "/admin";
+  // a new account opens the trainers once a teacher approves it
+  const waiting = !!account && account.pending !== null && !getAdminSession() && pathname !== "/admin";
   useEffect(() => {
-    setTimeTopic(locked ? null : (trainers.find((t) => t.path === pathname)?.id ?? null));
-  }, [pathname, locked]);
+    setTimeTopic(locked || waiting ? null : (trainers.find((t) => t.path === pathname)?.id ?? null));
+  }, [pathname, locked, waiting]);
   const quest = pathname.match(/^\/quest\/(\d+)(\/\d+)?$/);
   // a level of the logic or keyboard game: "/logic/2", "/keys/5"
   const game = pathname.match(/^\/(logic|keys|beacon|studio)\/[\w-]+$/);
@@ -116,7 +118,7 @@ export function Layout() {
       </header>
       {/* game levels need room for a big map or the keyboard */}
       <main className={`animate-fade-in relative z-[15] mx-auto px-5 ${level ? "py-4" : "py-6 sm:py-7"} ${pathname.startsWith("/studio/") ? "max-w-none sm:px-4" : quest?.[2] || game ? "max-w-7xl" : "max-w-6xl"}`}>
-        {locked ? <SignInGate /> : <Outlet />}
+        {locked ? <SignInGate /> : waiting ? <ApprovalGate teacher={account!.pending} /> : <Outlet />}
       </main>
       <footer hidden={level} className="mx-auto max-w-6xl px-5 py-10 text-center text-sm text-slate-400 dark:text-slate-600">
         <p>Сделано для тех, кто делает первые шаги в программировании</p>
