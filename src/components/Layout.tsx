@@ -110,10 +110,7 @@ export function Layout() {
 
   return (
     <div className="min-h-screen text-slate-800 md:pl-[4.25rem] dark:text-slate-100">
-      {/* the moving colour blobs are for the dark theme; the light one has still, fainter spots (see index.css) */}
-      <div className="hidden dark:block">
-        <AnimatedBackground />
-      </div>
+      <AnimatedBackground />
       <SideRail pathname={pathname} />
       <header className="sticky top-0 z-20 border-b border-[#e6e7ee] bg-white dark:border-slate-800/80 dark:bg-slate-950/90 dark:backdrop-blur-md">
         <div className={`flex items-center justify-between gap-3 px-5 sm:px-7 ${level ? "py-3 low:py-1" : "py-3"}`}>
@@ -149,9 +146,9 @@ export function Layout() {
       <main className={`animate-fade-in relative z-[15] mx-auto px-5 ${level ? "py-4 low:py-2" : "py-6 sm:py-7"} ${pathname.startsWith("/studio/") ? "max-w-none sm:px-4" : quest?.[2] || game ? "max-w-7xl" : "max-w-6xl"}`}>
         {locked ? <SignInGate /> : waiting ? <ApprovalGate teacher={account!.pending} /> : closed ? <CourseClosedGate course={course!} open={account!.courses ?? []} /> : <Outlet />}
       </main>
-      <footer hidden={level} className="mx-auto max-w-6xl px-5 py-10 text-center text-sm text-slate-400 dark:text-slate-600">
+      <footer hidden={level} className="mx-auto max-w-6xl px-5 py-10 text-center text-sm text-slate-500 dark:text-slate-600">
         <p>Сделано для тех, кто делает первые шаги в программировании</p>
-        <p className="mt-1 text-xs text-slate-400/80 dark:text-slate-600">Автор проекта — Татьяна Кондратюк</p>
+        <p className="mt-1 text-xs text-slate-500 dark:text-slate-600">Автор проекта — Татьяна Кондратюк</p>
         {account ? (
           <p className="mt-3 text-xs">
             Прогресс сохраняется в аккаунте {account.owner ? `${account.owner.name} ${account.owner.surname3}. ` : ""}
