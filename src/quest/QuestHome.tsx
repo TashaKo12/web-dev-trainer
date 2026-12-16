@@ -1,10 +1,11 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { BookOpen, Star, X } from "lucide-react";
 import { BAYS, DIARY, HEART, PROLOGUE, STATION_BAYS } from "./data";
 import { Dialogue } from "./Dialogue";
 import { PixelFigure } from "../components/PixelBuddy";
 import { bayDone, bayOpen, markPrologue, useQuest } from "./progress";
+import { BeaconMap } from "../beacon/BeaconMap";
 import { CatalogBanner } from "../components/CatalogBanner";
 import { PrizeSlot, SealedFinale, StationCard } from "./StationParts";
 
@@ -28,6 +29,7 @@ export function QuestBanner() {
 
 export function QuestHome() {
   const save = useQuest();
+  const navigate = useNavigate();
   const [prologue, setPrologue] = useState(!save.prologue);
   const [diaryOpen, setDiaryOpen] = useState(false);
 
@@ -117,24 +119,10 @@ export function QuestHome() {
         {bays.slice(3).map(bayCard)}
       </div>
 
-      {/* the second station: commands written as words */}
-      <Link
-        to={heartDone ? "/beacon" : "/quest"}
-        onClick={(e) => !heartDone && e.preventDefault()}
-        aria-disabled={!heartDone}
-        className={`relative mt-6 flex flex-wrap items-center gap-4 overflow-hidden rounded-3xl border-2 border-amber-300/70 bg-gradient-to-br from-[#0b1026] via-[#1e1b4b] to-[#312e81] p-5 text-white ${
-          heartDone ? "cursor-pointer shadow-[0_0_40px_rgb(250_204_21/0.35)] transition hover:-translate-y-1" : "cursor-default opacity-80"
-        }`}
-      >
-        <span className="text-5xl">{heartDone ? "🗼" : "🔒"}</span>
-        <span className="min-w-0 flex-1">
-          <span className="block text-xs font-extrabold uppercase tracking-[0.2em] text-amber-200">Вторая станция</span>
-          <span className="block text-xl font-extrabold">Станция «Маяк»: пишем команды словами</span>
-          <span className="mt-1 block text-sm text-indigo-100">
-            {heartDone ? "Новая история: зажги огни космического маяка. Здесь нет блоков — только код!" : "Откроется, когда ты откроешь Сердце станции."}
-          </span>
-        </span>
-      </Link>
+      {/* the second station: commands written as words; the same cards as above */}
+      <section className="mt-10" aria-label="Вторая станция">
+        <BeaconMap closed={!heartDone} onLanguage={() => navigate("/beacon", { state: { lang: true } })} />
+      </section>
 
       <div className="mt-8 flex justify-center">
         <button type="button" onClick={() => setPrologue(true)} className="inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-bold text-slate-400 hover:text-violet-600">

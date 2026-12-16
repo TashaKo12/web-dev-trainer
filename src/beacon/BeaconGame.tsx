@@ -1,32 +1,23 @@
 import { useEffect, useMemo, useState, type KeyboardEvent } from "react";
-import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
+import { Link, Navigate, useLocation, useNavigate, useParams } from "react-router-dom";
 import { BookOpen, Lightbulb, Play, RotateCcw, Star } from "lucide-react";
 import { readDraft, writeDraft } from "../lib/drafts";
-import { createStarStore } from "../lib/gameStars";
 import { emitPixel } from "../lib/pixelBus";
 import { TheoryButton, TheoryCard, type GameTheory } from "../components/GameTheory";
 import { BoltFigure, Dialogue } from "../quest/Dialogue";
-import { LevelPath, PrizeSlot, SealedFinale, StationCard } from "../quest/StationParts";
+import { LevelPath } from "../quest/StationParts";
 import { bayDone, useQuest } from "../quest/progress";
 import { BeaconBoard } from "./BeaconBoard";
+import { BeaconMap, beaconStars, deckDone, deckOpen, FINALE, FINALE_BAY, levelOpen } from "./BeaconMap";
 import { ALL_LEVELS, BEACON_INTRO, BEACON_OUTRO, DECKS, LANGUAGE_THEORY, type Deck } from "./data";
 import { initial, parse, parseGrid, run, type RunResult } from "./engine";
-import { BannerFrame } from "../components/CatalogBanner";
 import { FitBox, FitDialog } from "../components/FitBox";
 import { useRoomBelow } from "../components/useRoomBelow";
 
 // Станция «Маяк»: the station map, a deck with its path of levels (both look like the first station)
 // and one level — write the code, run it, watch Pixel.
 
-export const beaconStars = createStarStore("wdt:beacon", "beacon", () => ALL_LEVELS.map((l) => l.id));
-
-const FINALE_BAY = 7; // the Heart of the first station: the lighthouse is seen from there
 const STEP_MS = 340;
-const FINALE = DECKS[DECKS.length - 1];
-const LETTER_DECKS = DECKS.filter((d) => d !== FINALE);
-const deckDone = (stars: Record<string, number>, d: Deck) => d.levels.every((l) => (stars[l.id] ?? 0) > 0);
-const levelOpen = (stars: Record<string, number>, i: number) => i === 0 || (stars[ALL_LEVELS[i - 1].id] ?? 0) > 0;
-const deckOpen = (stars: Record<string, number>, d: Deck) => levelOpen(stars, ALL_LEVELS.indexOf(d.levels[0]));
 /** The goal for the second star: as many lines as the checked solution. */
 const BEST: Record<string, number> = Object.fromEntries(
   ALL_LEVELS.map((l) => {
@@ -64,9 +55,10 @@ export function BeaconHome() {
   const save = beaconStars.use();
   const quest = useQuest();
   const location = useLocation();
-  const [screen, setScreen] = useState<"story" | "lang" | "outro" | null>(() =>
-    (location.state as { outro?: boolean } | null)?.outro ? "outro" : !save.intro ? "story" : null,
-  );
+  const [screen, setScreen] = useState<"story" | "lang" | "outro" | null>(() => {
+    const asked = location.state as { outro?: boolean; lang?: boolean } | null;
+    return asked?.outro ? "outro" : !save.intro ? "story" : asked?.lang ? "lang" : null;
+  });
 
   if (!bayDone(quest, FINALE_BAY))
     return <Locked text="Маяк виден только из Сердца первой станции. Сначала пройди «Тайну станции» до конца!" to="/quest" label="К первой станции" />;
@@ -99,78 +91,9 @@ export function BeaconHome() {
       </div>
     );
 
-  const total = ALL_LEVELS.reduce((s, l) => s + (save.stars[l.id] ?? 0), 0);
-  const letters = LETTER_DECKS.filter((d) => deckDone(save.stars, d)).length;
-  const finaleOpen = deckOpen(save.stars, FINALE);
-  const finaleDone = deckDone(save.stars, FINALE);
-  const letterSlot = (d: Deck, size?: string) => (
-    <PrizeSlot key={d.id} color="#f59e0b" got={deckDone(save.stars, d)} size={size}>
-      {d.letter}
-    </PrizeSlot>
-  );
-  const deckCard = (d: Deck) => (
-    <StationCard
-      key={d.id}
-      to={`/beacon/${d.id}`}
-      emoji={d.emoji}
-      kicker={`Палуба ${d.id}`}
-      name={d.name}
-      text={deckDone(save.stars, d) ? `Починена! На башне горит «${d.letter}».` : d.about}
-      prize={letterSlot(d)}
-      lock={deckOpen(save.stars, d) ? null : `Сначала почини палубу ${d.id - 1}`}
-      passed={d.levels.filter((l) => (save.stars[l.id] ?? 0) > 0).length}
-      total={d.levels.length}
-    />
-  );
-
   return (
     <div>
-      <BannerFrame>
-        <div className="flex items-center justify-center gap-5 px-6 py-6 text-white sm:gap-8 sm:py-9">
-          <span className="text-6xl sm:text-8xl" aria-hidden="true">
-            🗼
-          </span>
-          <div>
-            <p className="text-xs font-extrabold uppercase tracking-[0.2em] text-violet-100">Вторая станция</p>
-            <h1 className="text-3xl font-extrabold leading-tight sm:text-5xl">Станция «Маяк»</h1>
-            <p className="mt-2 text-sm font-semibold text-violet-100 sm:text-base">Пиши команды словами и зажги огни маяка.</p>
-          </div>
-        </div>
-      </BannerFrame>
-
-      <div className="mb-6 flex flex-wrap justify-center gap-2 text-sm font-extrabold">
-        <span className="rounded-full bg-white/90 px-4 py-2 text-slate-700 shadow-sm">
-          🔤 Буквы: {letters} из {LETTER_DECKS.length}
-        </span>
-        <span className="inline-flex items-center gap-1 rounded-full bg-white/90 px-4 py-2 text-slate-700 shadow-sm">
-          <Star className="h-4 w-4 text-amber-400" fill="currentColor" strokeWidth={1.5} /> {total} из {ALL_LEVELS.length * 3}
-        </span>
-        <button type="button" onClick={() => setScreen("lang")} className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-4 py-2 text-amber-800 shadow-sm hover:bg-amber-200">
-          <BookOpen className="h-4 w-4" strokeWidth={2.2} /> Язык маяка: все команды
-        </button>
-      </div>
-
-      <div className="grid gap-4 sm:grid-cols-2">
-        {LETTER_DECKS.slice(0, 2).map(deckCard)}
-        <SealedFinale
-          className="sm:col-span-2"
-          to={`/beacon/${FINALE.id}`}
-          open={finaleOpen}
-          kicker={FINALE.name}
-          icon={finaleDone ? "🗼" : finaleOpen ? "🔓" : "🔒"}
-          left={LETTER_DECKS.slice(0, 2).map((d) => letterSlot(d, "h-9 w-9"))}
-          right={LETTER_DECKS.slice(2).map((d) => letterSlot(d, "h-9 w-9"))}
-          text={
-            finaleDone
-              ? "Маяк горит! Нажми, чтобы снова зажечь большой огонь или узнать секрет маяка."
-              : finaleOpen
-                ? "Все буквы горят! Нажми — и зажги большой огонь маяка."
-                : "Здесь спит большой огонь маяка. Он проснётся, когда загорятся все четыре буквы."
-          }
-        />
-        {LETTER_DECKS.slice(2).map(deckCard)}
-      </div>
-
+      <BeaconMap onLanguage={() => setScreen("lang")} />
       <div className="mt-8 flex justify-center">
         <button type="button" onClick={() => setScreen("story")} className="rounded-full px-4 py-2 text-sm font-bold text-slate-400 hover:text-violet-600">
           Посмотреть начало истории ещё раз
@@ -188,6 +111,8 @@ function DeckPage({ deck }: { deck: Deck }) {
   const finale = deck === FINALE;
 
   if (!bayDone(quest, FINALE_BAY)) return <Locked text="Маяк откроется после первой станции." to="/quest" label="К первой станции" />;
+  // opened from the common map for the first time: the story and the language of the lighthouse come first
+  if (!save.intro) return <Navigate to="/beacon" replace />;
   if (!deckOpen(save.stars, deck))
     return <Locked text={finale ? "Вершина откроется, когда загорятся все четыре буквы!" : `Палуба ещё закрыта. Сначала почини палубу ${deck.id - 1}!`} to="/beacon" label="На карту маяка" />;
 
