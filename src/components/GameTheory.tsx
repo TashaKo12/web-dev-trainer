@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { BookOpen } from "lucide-react";
 import { useReadingPause, waitLabel } from "./readingPause";
 
@@ -27,7 +28,7 @@ export function CodeBox({ code, out, note, columns = 1 }: CodeExample & { column
   );
 }
 
-export function TheoryCard({ theory, onDone, doneLabel = "Понятно, к заданиям!" }: { theory: GameTheory; onDone: () => void; doneLabel?: string }) {
+export function TheoryCard({ theory, onDone, doneLabel = "Понятно, к заданиям!", children }: { theory: GameTheory; onDone: () => void; doneLabel?: string; /** More under the examples. */ children?: ReactNode }) {
   const left = useReadingPause(theory.title + theory.text[0]);
   return (
     <div className="mx-auto max-w-3xl rounded-xl border border-[#e6e7ee] bg-white p-5 shadow-sm sm:p-8">
@@ -45,6 +46,7 @@ export function TheoryCard({ theory, onDone, doneLabel = "Понятно, к з�
           <CodeBox key={ex.code} {...ex} />
         ))}
       </div>
+      {children}
       <div className="mt-6 flex justify-center">
         <button type="button" onClick={onDone} disabled={left > 0} className="rounded-lg bg-[#4d16c9] hover:bg-[#4514b5] px-8 py-3 text-lg font-extrabold tabular-nums text-white shadow disabled:cursor-wait disabled:opacity-60">
           {left > 0 ? waitLabel(left) : doneLabel}

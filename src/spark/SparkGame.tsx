@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, Navigate, useLocation, useNavigate, useParams } from "react-router-dom";
-import { BookOpen, Check, Lightbulb, Minus, Play, Plus, RotateCcw, ShieldAlert, Star } from "lucide-react";
+import { BookOpen, Check, Cpu, Lightbulb, Play, RotateCcw, ShieldAlert, Star } from "lucide-react";
 import { BannerFrame } from "../components/CatalogBanner";
 import { FitBox, FitDialog } from "../components/FitBox";
 import { TheoryButton, TheoryCard } from "../components/GameTheory";
@@ -11,10 +11,13 @@ import { PixelFigure } from "../components/PixelBuddy";
 import { BoltFigure, Dialogue } from "../quest/Dialogue";
 import { Diploma } from "../quest/Diploma";
 import { LevelPath, PrizeSlot, SealedFinale, StationCard } from "../quest/StationParts";
-import { MAX_CELLS, MAX_OHMS, solve, type Block, type Setup } from "./circuit";
+import { solve, type Block, type Setup } from "./circuit";
 import { CircuitBoard } from "./CircuitBoard";
 import { CHAPTERS, checkCircuit, checkProgram, ITEMS, SHORT_TEXT, SPARK_INTRO, SPARK_LEVELS, SPARK_OUTRO, SPARK_START, startSetup, type Chapter, type Show } from "./data";
+import { GuidePage, TopicList } from "./Guide";
+import { TOPICS, topicsFor } from "./topics";
 import { ProgramBlocks } from "./ProgramBlocks";
+import { hasKnobs, Tuning } from "./Tuning";
 
 // «Искра: почини робота»: the course page with the chapters, a chapter with its levels and one level —
 // join the circuit on the table (and from the fifth chapter on write a program of blocks), then check it.
@@ -81,7 +84,9 @@ export function SparkHome() {
             sparkStars.markIntro();
             setScreen(null);
           }}
-        />
+        >
+          <Topics title="Попробуй прямо здесь" topics={TOPICS.filter((t) => t.id === "join")} first />
+        </TheoryCard>
       </div>
     );
   if (screen === "diploma")
@@ -135,6 +140,9 @@ export function SparkHome() {
         <button type="button" onClick={() => setScreen("rules")} className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-4 py-2 text-amber-800 shadow-sm hover:bg-amber-200">
           <ShieldAlert className="h-4 w-4" strokeWidth={2.2} /> Правила и безопасность
         </button>
+        <Link to="/spark/guide" className="inline-flex items-center gap-1 rounded-full bg-teal-100 px-4 py-2 text-teal-800 shadow-sm hover:bg-teal-200">
+          <Cpu className="h-4 w-4" strokeWidth={2.2} /> Справочник деталей
+        </Link>
       </div>
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-6">
         {REPAIRS.map((c, i) => (
@@ -176,6 +184,16 @@ export function SparkHome() {
   );
 }
 
+/** The parts with live circuits under the theory of a chapter. */
+function Topics({ title, topics, first }: { title: string; topics: typeof TOPICS; first?: boolean }) {
+  return (
+    <div className="mt-6">
+      <p className="mb-3 text-lg font-extrabold text-slate-800">{title}</p>
+      <TopicList topics={topics} first={first} />
+    </div>
+  );
+}
+
 function ChapterPage({ chapter }: { chapter: Chapter }) {
   const save = sparkStars.use();
   const [theory, setTheory] = useState(() => chapter.levels.every((l) => !(save.stars[l.id] > 0)));
@@ -191,7 +209,9 @@ function ChapterPage({ chapter }: { chapter: Chapter }) {
         <h1 className="text-3xl font-extrabold text-slate-800 dark:text-slate-100">{chapter.name}</h1>
       </div>
       {theory ? (
-        <TheoryCard theory={chapter.theory} onDone={() => setTheory(false)} doneLabel="Понятно, к уровням!" />
+        <TheoryCard theory={chapter.theory} onDone={() => setTheory(false)} doneLabel="Понятно, к уровням!">
+          <Topics title="Детали этой главы: нажми и попробуй" topics={TOPICS.filter((t) => (finale ? ["led", "motor", "button", "cpu"].includes(t.id) : t.chapter === chapter.id))} />
+        </TheoryCard>
       ) : (
         <>
           <div className="-mt-4 mb-6 flex justify-center">
@@ -225,16 +245,16 @@ function ChapterPage({ chapter }: { chapter: Chapter }) {
   );
 }
 
-/** "/spark/2" is a chapter, "/spark/2-1" — a level. Each gets a fresh screen. */
+/** "/spark/2" is a chapter, "/spark/2-1" — a level, "/spark/guide" — the reference book. Each gets a fresh screen. */
 export function SparkLevelPage() {
   const { level } = useParams();
+  if (level === "guide") return <GuidePage />;
   const chapter = CHAPTERS.find((c) => String(c.id) === level);
   return chapter ? <ChapterPage key={level} chapter={chapter} /> : <LevelScreen key={level} id={level ?? ""} />;
 }
 
 const BOX = "rounded-xl border border-[#e6e7ee] bg-white p-4 shadow-sm low:p-2.5";
 const LABEL = "mb-2 text-sm font-extrabold uppercase tracking-wide text-slate-500";
-const ROUND = "flex h-8 w-8 items-center justify-center rounded-full bg-violet-600 text-white disabled:opacity-30";
 
 function LevelScreen({ id }: { id: string }) {
   const navigate = useNavigate();
@@ -249,7 +269,7 @@ function LevelScreen({ id }: { id: string }) {
   const [message, setMessage] = useState<{ bad: boolean; text: string } | null>(null);
   const [hint, setHint] = useState(false);
   const [hintUsed, setHintUsed] = useState(false);
-  const [theory, setTheory] = useState(false);
+  const [theory, setTheory] = useState<"chapter" | "parts" | null>(null);
   const [won, setWon] = useState<number | null>(null);
   const burned = useRef(false); // something burnt or a battery was shorted on this try
 
@@ -286,7 +306,19 @@ function LevelScreen({ id }: { id: string }) {
   if (!level || !chapter || !setup || !now || !live) return <Locked text="Такого уровня нет." />;
   if (!save.intro) return <Navigate to="/spark" replace />;
   if (!levelOpen(save.stars, index)) return <Locked text="Этот уровень пока закрыт. Пройди предыдущий!" />;
-  if (theory) return <TheoryCard theory={chapter.theory} onDone={() => setTheory(false)} doneLabel="Понятно, чиним дальше!" />;
+  if (theory === "chapter") return <TheoryCard theory={chapter.theory} onDone={() => setTheory(null)} doneLabel="Понятно, чиним дальше!" />;
+  if (theory === "parts")
+    return (
+      <div className="mx-auto max-w-4xl">
+        <h1 className="mb-4 text-center text-2xl font-extrabold text-slate-800 dark:text-slate-100">🔧 Детали этого уровня</h1>
+        <TopicList topics={topicsFor(level.parts, chapter.id)} />
+        <div className="mt-5 text-center">
+          <button type="button" onClick={() => setTheory(null)} className="rounded-lg bg-[#4d16c9] px-8 py-3 text-lg font-extrabold text-white shadow hover:bg-[#4514b5]">
+            Вернуться к цепи
+          </button>
+        </div>
+      </div>
+    );
 
   const change = (next: Partial<Setup>) => {
     setMessage(null);
@@ -317,11 +349,7 @@ function LevelScreen({ id }: { id: string }) {
 
   const next = SPARK_LEVELS[index + 1];
   const last = chapter.levels[chapter.levels.length - 1] === level;
-  const packs = level.parts.filter((p) => p.kind === "battery" && p.adjust);
-  const sliders = level.parts.filter((p) => p.kind === "resistor" && p.adjust);
   const slot = level.parts.find((p) => p.kind === "slot");
-  const led = level.parts.find((p) => p.kind === "led");
-  const amps = led ? live.parts[led.id].amps : 0;
   const text = message?.text ?? (live.short ? SHORT_TEXT : burnt ? "Ой, сгорело! Току слишком много. Исправь цепь — деталь заменится сама." : level.intro);
   const bad = message?.bad || burnt;
 
@@ -339,14 +367,17 @@ function LevelScreen({ id }: { id: string }) {
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <StarRow n={save.stars[level.id] ?? 0} />
-          <button type="button" onClick={() => setTheory(true)} className="inline-flex items-center gap-1.5 rounded-full border-2 border-violet-200 bg-white px-4 py-1.5 text-sm font-extrabold text-violet-600 low:py-0.5 hover:border-violet-400">
+          <button type="button" onClick={() => setTheory("parts")} className="inline-flex items-center gap-1.5 rounded-full border-2 border-teal-200 bg-white px-4 py-1.5 text-sm font-extrabold text-teal-700 low:py-0.5 hover:border-teal-400">
+            <Cpu className="h-4 w-4" strokeWidth={2.4} /> Детали
+          </button>
+          <button type="button" onClick={() => setTheory("chapter")} className="inline-flex items-center gap-1.5 rounded-full border-2 border-violet-200 bg-white px-4 py-1.5 text-sm font-extrabold text-violet-600 low:py-0.5 hover:border-violet-400">
             <BookOpen className="h-4 w-4" strokeWidth={2.4} /> Теория
           </button>
         </div>
       </div>
 
       <div className="mb-5 flex items-end gap-3 low:mb-2.5">
-        <span className="pixel-bot quest-bot block !w-14 shrink-0 sm:!w-16 low:!w-10" data-mood={bad ? "sad" : "happy"}>
+        <span className="pixel-bot quest-bot block shrink-0 sm:w-16 max-sm:!w-14 low:!w-10" data-mood={bad ? "sad" : "happy"}>
           <PixelFigure />
         </span>
         <div role="status" className={`flex-1 rounded-3xl rounded-bl-md border px-4 py-3 font-semibold low:py-1.5 ${bad ? "border-rose-200 bg-rose-50 text-rose-800" : "border-violet-200 bg-violet-50 text-slate-700"}`}>
@@ -401,46 +432,9 @@ function LevelScreen({ id }: { id: string }) {
                 </div>
               </div>
             )}
-            {(packs.length > 0 || sliders.length > 0) && (
-              <div className={`${BOX} space-y-3`}>
-                {packs.map((p) => {
-                  const n = setup.cells[p.id];
-                  const set = (v: number) => change({ cells: { ...setup.cells, [p.id]: v } });
-                  return (
-                    <div key={p.id} className="flex flex-wrap items-center justify-between gap-2">
-                      <p className="font-extrabold text-slate-700">🔋 {p.name.charAt(0).toUpperCase() + p.name.slice(1)}</p>
-                      <div className="flex items-center gap-2">
-                        <button type="button" className={ROUND} disabled={n <= 1} onClick={() => set(n - 1)} aria-label={`Убрать: ${p.name}`}>
-                          <Minus className="h-4 w-4" strokeWidth={3} />
-                        </button>
-                        <span className="w-16 text-center text-lg font-black tabular-nums text-slate-800">{n * 3} В</span>
-                        <button type="button" className={ROUND} disabled={n >= MAX_CELLS} onClick={() => set(n + 1)} aria-label={`Добавить: ${p.name}`}>
-                          <Plus className="h-4 w-4" strokeWidth={3} />
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })}
-                {sliders.map((p) => (
-                  <div key={p.id}>
-                    <label htmlFor={`r-${p.id}`} className="flex justify-between font-extrabold text-slate-700">
-                      Сопротивление <span className="tabular-nums">{setup.ohms[p.id]}</span>
-                    </label>
-                    <input id={`r-${p.id}`} type="range" min={0} max={MAX_OHMS} step={1} value={setup.ohms[p.id]} disabled={!!play} onChange={(e) => change({ ohms: { ...setup.ohms, [p.id]: Number(e.target.value) } })} className="w-full accent-violet-600" />
-                    {led && (
-                      // how much current the LED gets: too little, right, too much
-                      <div className="mt-1">
-                        <div className="relative flex h-4 overflow-hidden rounded-full" aria-hidden="true">
-                          <span className="w-[34%] bg-[#facc15]" />
-                          <span className="w-[32%] bg-[#22c55e]" />
-                          <span className="flex-1 bg-[#ef4444]" />
-                          <span className="absolute top-0 h-full w-1.5 rounded bg-[#0f172a] transition-[left]" style={{ left: `${Math.min(97, (amps / 2.5) * 100)}%` }} />
-                        </div>
-                        <p className="mt-1 text-sm font-semibold text-slate-500">Ток: {amps < 0.05 ? "не идёт" : amps < 0.85 ? "мало" : amps <= 1.65 ? "в самый раз" : "слишком много!"}</p>
-                      </div>
-                    )}
-                  </div>
-                ))}
+            {hasKnobs(level.parts) && (
+              <div className={BOX}>
+                <Tuning parts={level.parts} setup={setup} live={live} locked={!!play} onChange={change} />
               </div>
             )}
             {level.show && (

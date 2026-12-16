@@ -223,7 +223,7 @@ export function CircuitBoard({
 
   return (
     <div ref={box} className="w-full">
-      <div className="mx-auto overflow-hidden rounded-3xl border-4 border-[#312e81] bg-[#0b1026]" style={{ width: cell * W + 8 }}>
+      <div className="mx-auto overflow-hidden rounded-3xl border-4 border-[#312e81] bg-[#0b1026]" style={{ width: cell * W + 8, maxWidth: "100%" }}>
         <svg
           ref={svg}
           viewBox={`0 0 ${W * U} ${H * U}`}

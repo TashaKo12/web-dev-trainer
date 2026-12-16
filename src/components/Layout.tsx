@@ -69,7 +69,7 @@ export function Layout() {
   // a level of the logic or keyboard game: "/logic/2", "/keys/5"
   const game = pathname.match(/^\/(logic|keys|beacon|mine|port|spark|studio)\/[\w-]+$/);
   // "/beacon/2" is a deck with its levels, "/beacon/2-1" — a level
-  const stationDeck = /^\/(beacon|mine|port|spark)\/\d+$/.test(pathname);
+  const stationDeck = /^\/(beacon|mine|port|spark)\/(\d+|guide)$/.test(pathname);
   // a level is played on one screen: no footer under it, so the page does not scroll
   const level = !!quest?.[2] || (!!game && game[1] !== "studio" && !stationDeck);
   // before the children measure themselves: the root size depends on it
