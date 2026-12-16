@@ -14,8 +14,10 @@ import { LevelPath, PrizeSlot, SealedFinale, StationCard } from "../quest/Statio
 import { solve, type Block, type Setup } from "./circuit";
 import { CircuitBoard } from "./CircuitBoard";
 import { CHAPTERS, checkCircuit, checkProgram, ITEMS, SHORT_TEXT, SPARK_INTRO, SPARK_LEVELS, SPARK_OUTRO, SPARK_START, startSetup, type Chapter, type Show } from "./data";
-import { GuidePage, TopicList } from "./Guide";
-import { TOPICS, topicsFor } from "./topics";
+import { needsReading } from "../components/readingPause";
+import { isTeacher } from "../lib/teacher";
+import { GuidePage, TopicIntro, TopicList } from "./Guide";
+import { topicKey, TOPICS, topicsFor } from "./topics";
 import { ProgramBlocks } from "./ProgramBlocks";
 import { hasKnobs, Tuning } from "./Tuning";
 
@@ -84,9 +86,7 @@ export function SparkHome() {
             sparkStars.markIntro();
             setScreen(null);
           }}
-        >
-          <Topics title="Смотри, как это делается" topics={TOPICS.filter((t) => t.id === "join")} first />
-        </TheoryCard>
+        />
       </div>
     );
   if (screen === "diploma")
@@ -184,16 +184,6 @@ export function SparkHome() {
   );
 }
 
-/** The parts with their shows under the theory of a chapter. */
-function Topics({ title, topics, first }: { title: string; topics: typeof TOPICS; first?: boolean }) {
-  return (
-    <div className="mt-6">
-      <p className="mb-3 text-lg font-extrabold text-slate-800">{title}</p>
-      <TopicList topics={topics} first={first} />
-    </div>
-  );
-}
-
 function ChapterPage({ chapter }: { chapter: Chapter }) {
   const save = sparkStars.use();
   const [theory, setTheory] = useState(() => chapter.levels.every((l) => !(save.stars[l.id] > 0)));
@@ -209,9 +199,7 @@ function ChapterPage({ chapter }: { chapter: Chapter }) {
         <h1 className="text-3xl font-extrabold text-slate-800 dark:text-slate-100">{chapter.name}</h1>
       </div>
       {theory ? (
-        <TheoryCard theory={chapter.theory} onDone={() => setTheory(false)} doneLabel="Понятно, к уровням!">
-          <Topics title="Детали этой главы: нажми и посмотри" topics={TOPICS.filter((t) => (finale ? ["led", "motor", "button", "cpu"].includes(t.id) : t.chapter === chapter.id))} />
-        </TheoryCard>
+        <TheoryCard theory={chapter.theory} onDone={() => setTheory(false)} doneLabel="Понятно, к уровням!" />
       ) : (
         <>
           <div className="-mt-4 mb-6 flex justify-center">
@@ -253,6 +241,13 @@ export function SparkLevelPage() {
   return chapter ? <ChapterPage key={level} chapter={chapter} /> : <LevelScreen key={level} id={level ?? ""} />;
 }
 
+/** What the level meets for the first time and has not been read yet. The teacher sees it too, once a visit and without waiting. */
+const shownToTeacher = new Set<string>();
+function newTopics(levelId: string, passed: boolean) {
+  const here = TOPICS.filter((t) => t.before === levelId);
+  return isTeacher() ? here.filter((t) => !shownToTeacher.has(t.id)) : passed ? [] : here.filter((t) => needsReading(topicKey(t)));
+}
+
 const BOX = "rounded-xl border border-[#e6e7ee] bg-white p-4 shadow-sm low:p-2.5";
 const LABEL = "mb-2 text-sm font-extrabold uppercase tracking-wide text-slate-500";
 
@@ -272,6 +267,8 @@ function LevelScreen({ id }: { id: string }) {
   const [hintUsed, setHintUsed] = useState(false);
   const [theory, setTheory] = useState<"chapter" | "parts" | null>(null);
   const [won, setWon] = useState<number | null>(null);
+  const [fresh] = useState(() => (level ? newTopics(level.id, (save.stars[level.id] ?? 0) > 0) : []));
+  const [read, setRead] = useState(0); // how many of them are behind
   const burned = useRef(false); // something burnt or a battery was shorted on this try
 
   const tick = play?.show.ticks[play.t];
@@ -307,6 +304,19 @@ function LevelScreen({ id }: { id: string }) {
   if (!level || !chapter || !setup || !now || !live) return <Locked text="Такого уровня нет." />;
   if (!save.intro) return <Navigate to="/spark" replace />;
   if (!levelOpen(save.stars, index)) return <Locked text="Этот уровень пока закрыт. Пройди предыдущий!" />;
+  if (read < fresh.length)
+    return (
+      <TopicIntro
+        key={fresh[read].id}
+        topic={fresh[read]}
+        step={read + 1}
+        total={fresh.length}
+        onDone={() => {
+          shownToTeacher.add(fresh[read].id);
+          setRead(read + 1);
+        }}
+      />
+    );
   if (theory === "chapter") return <TheoryCard theory={chapter.theory} onDone={() => setTheory(null)} doneLabel="Понятно, чиним дальше!" />;
   if (theory === "parts")
     return (
@@ -408,7 +418,7 @@ function LevelScreen({ id }: { id: string }) {
             onCut={(w) => change({ wires: setup.wires.filter((x) => x !== w) })}
             onPress={(pid, v) => change({ closed: { ...setup.closed, [pid]: v } })}
           />
-          <p className="mt-3 text-center text-sm font-semibold text-slate-400 low:mt-1.5">Веди от точки к точке — появится провод. Нажми на провод, чтобы отцепить его.</p>
+          <p className="mt-3 text-center text-sm font-semibold text-slate-400 low:mt-1.5">Веди от точки к точке — появится провод. Нажми на провод — он отцепится и уползёт обратно.</p>
         </div>
 
         <div ref={side.ref} className="self-start">

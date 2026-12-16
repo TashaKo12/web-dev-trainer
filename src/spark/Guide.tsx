@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
 import { ChevronDown, Pause, Play, ShieldAlert } from "lucide-react";
+import { useReadingPause, waitLabel } from "../components/readingPause";
 import { solve, type Setup } from "./circuit";
 import { CircuitBoard } from "./CircuitBoard";
 import { CHAPTERS, ITEMS } from "./data";
-import { afterAct, demoSetup, TOPICS, type Demo, type Topic } from "./topics";
+import { afterAct, demoSetup, topicKey, TOPICS, type Demo, type Topic } from "./topics";
 
 // The reference book: a topic unfolds into a short text, the steps and a looped show: the circuit joins itself.
 
@@ -74,8 +75,62 @@ function CircuitShow({ demo }: { demo: Demo }) {
   );
 }
 
-export function TopicList({ topics, first = false }: { topics: Topic[]; /** The first topic is open at once. */ first?: boolean }) {
-  const [open, setOpen] = useState<string | null>(first ? (topics[0]?.id ?? null) : null);
+/** One topic: the words on the left, the show on the right. */
+function TopicBody({ topic }: { topic: Topic }) {
+  return (
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-5 md:grid-cols-2">
+      <div className="space-y-3 leading-relaxed text-slate-700">
+        {topic.text.map((p) => (
+          <p key={p}>{p}</p>
+        ))}
+        {topic.steps && (
+          <div>
+            <p className="mb-1 font-extrabold text-slate-800">Как соединять</p>
+            <ol className="list-decimal space-y-1 pl-6">
+              {topic.steps.map((s) => (
+                <li key={s}>{s}</li>
+              ))}
+            </ol>
+          </div>
+        )}
+        {topic.careful && (
+          <p className="flex gap-2 rounded-2xl bg-amber-50 p-3 font-semibold text-amber-800">
+            <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0" strokeWidth={2.2} /> {topic.careful}
+          </p>
+        )}
+      </div>
+      <CircuitShow demo={topic.demo} />
+    </div>
+  );
+}
+
+/** A new thing right before the level that needs it: the first time it cannot be skipped for 20 seconds. */
+export function TopicIntro({ topic, step, total, onDone }: { topic: Topic; step: number; total: number; onDone: () => void }) {
+  const left = useReadingPause(topicKey(topic));
+  useEffect(() => {
+    window.scrollTo(0, 0); // returns a promise in new browsers: it must not become the clean-up of the effect
+  }, [topic]);
+  return (
+    <div className="mx-auto max-w-6xl">
+      <div className="rounded-2xl border border-[#e6e7ee] bg-white p-5 shadow-sm sm:p-6 low:p-4">
+        <p className="text-sm font-extrabold uppercase tracking-wide text-violet-500">✨ Новое перед уровнем{total > 1 ? ` · ${step} из ${total}` : ""}</p>
+        <h1 className="mb-4 text-2xl font-extrabold text-slate-800 sm:text-3xl low:mb-2">
+          {topic.emoji} {topic.title}
+        </h1>
+        <TopicBody topic={topic} />
+      </div>
+      {/* always in sight, however long the text is */}
+      <div className="sticky bottom-3 z-10 mt-4 flex justify-center low:mt-2">
+        <button type="button" onClick={onDone} disabled={left > 0} className="rounded-lg bg-[#4d16c9] px-8 py-3 text-lg font-extrabold tabular-nums text-white shadow-lg hover:bg-[#4514b5] disabled:cursor-wait disabled:bg-[#8b74d6] low:py-2">
+          {left > 0 ? waitLabel(left) : step < total ? "Дальше" : "Понятно, к уровню!"}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+export function TopicList({ topics }: { topics: Topic[] }) {
+  const [open, setOpen] = useState<string | null>(null);
   return (
     <ul className="space-y-2.5">
       {topics.map((t) => {
@@ -88,28 +143,8 @@ export function TopicList({ topics, first = false }: { topics: Topic[]; /** The 
               <ChevronDown className={`h-5 w-5 shrink-0 text-slate-400 transition ${on ? "rotate-180" : ""}`} strokeWidth={2.4} />
             </button>
             {on && (
-              <div className="grid grid-cols-[minmax(0,1fr)] gap-5 border-t border-slate-200 p-4 sm:p-5 md:grid-cols-2">
-                <div className="space-y-3 leading-relaxed text-slate-700">
-                  {t.text.map((p) => (
-                    <p key={p}>{p}</p>
-                  ))}
-                  {t.steps && (
-                    <div>
-                      <p className="mb-1 font-extrabold text-slate-800">Как соединять</p>
-                      <ol className="list-decimal space-y-1 pl-6">
-                        {t.steps.map((s) => (
-                          <li key={s}>{s}</li>
-                        ))}
-                      </ol>
-                    </div>
-                  )}
-                  {t.careful && (
-                    <p className="flex gap-2 rounded-2xl bg-amber-50 p-3 font-semibold text-amber-800">
-                      <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0" strokeWidth={2.2} /> {t.careful}
-                    </p>
-                  )}
-                </div>
-                <CircuitShow demo={t.demo} />
+              <div className="border-t border-slate-200 p-4 sm:p-5">
+                <TopicBody topic={t} />
               </div>
             )}
           </li>

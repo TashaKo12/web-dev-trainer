@@ -39,11 +39,22 @@ function curve(a: P, b: P) {
 
 /** A wire that hangs on one end only; its other end lies on the table. */
 type Point = { x: number; y: number };
-type Loose = { id: number; end: End; color: number; /** Where the free end lies and where it fell from. */ tip: Point; start: Point; /** It goes back into its end and disappears. */ back?: boolean; held?: boolean };
+type Loose = { id: number; end: End; color: number; /** Where the free end lies and where it fell from. */ tip: Point; start: Point; /** It crawls back into the end it was pulled from. */ back?: boolean; held?: boolean };
 
 const BOUNCE = (t: number) => (t < 0.55 ? (t / 0.55) ** 2 : 1 - (t < 0.82 ? 0.16 * (1 - ((t - 0.685) / 0.135) ** 2) : 0.04 * (1 - ((t - 0.91) / 0.09) ** 2)));
 const FALL_MS = 750;
-const BACK_MS = 320;
+const LIE_MS = 800; // lies on the table: there is time to catch it
+/** The longer the wire, the longer it crawls. */
+const crawlMs = (a: Point, b: Point) => Math.min(1900, Math.max(350, Math.hypot(a.x - b.x, a.y - b.y) * 4.8));
+
+/** The bend of a hanging wire: the two middle points of its curve. */
+function hang(from: P, p: Point) {
+  const slack = Math.min(90, 30 + Math.hypot(p.x - from.x, p.y - from.y) * 0.25);
+  return [
+    { x: from.x + from.dx * slack, y: from.y + from.dy * slack + slack * 0.5 },
+    { x: p.x + (from.x - p.x) * 0.25, y: p.y + slack * 0.7 },
+  ];
+}
 
 /** Where the free end falls: near its old place, lower, inside the table and not on another end. */
 function landing(parts: Part[], from: P): Point {
@@ -54,55 +65,58 @@ function landing(parts: Part[], from: P): Point {
   return spots.find((p) => free(p) > 75) ?? spots.sort((p, q) => free(q) - free(p))[0];
 }
 
-function LooseWire({ wire, from, color, locked, onGone, onGrab, onSnip }: { wire: Loose; from: P; color: string; locked: boolean; onGone: () => void; onGrab?: (ev: PointerEvent) => void; onSnip?: () => void }) {
+function LooseWire({ wire, from, color, locked, onGone, onGrab, onBack }: { wire: Loose; from: P; color: string; locked: boolean; onGone: () => void; onGrab?: (ev: PointerEvent) => void; onBack: () => void }) {
   const [moving, setMoving] = useState<Point | null>(wire.start);
   const gone = useRef(onGone);
   gone.current = onGone;
+  const goBack = useRef(onBack);
+  goBack.current = onBack;
   const { tip, start, back, held } = wire;
   useEffect(() => {
     if (held) return setMoving(null);
     const a = back ? tip : start;
     const b = back ? from : tip;
-    const ms = back ? BACK_MS : FALL_MS;
+    const ms = back ? crawlMs(a, b) : FALL_MS;
+    const [c1, c2] = hang(from, tip);
     let frame = 0;
     const t0 = performance.now();
     const tick = (now: number) => {
       const t = Math.min(1, Math.max(0, (now - t0) / ms));
       const ease = t * t * (3 - 2 * t);
-      setMoving({ x: a.x + (b.x - a.x) * ease, y: a.y + (b.y - a.y) * (back ? ease : BOUNCE(t)) });
+      if (back) {
+        // along its own bend, wriggling like a worm
+        const k = 1 - ease;
+        const u = 1 - k;
+        const along = (f: number, p1: number, p2: number, z: number) => u ** 3 * f + 3 * u * u * k * p1 + 3 * u * k * k * p2 + k ** 3 * z;
+        const wriggle = Math.sin(t * ms * 0.022) * 13 * Math.min(1, k * 3) * Math.min(1, t * 6);
+        setMoving({ x: along(from.x, c1.x, c2.x, tip.x) + wriggle * 0.5, y: along(from.y, c1.y, c2.y, tip.y) + wriggle });
+      } else setMoving({ x: a.x + (b.x - a.x) * ease, y: a.y + (b.y - a.y) * BOUNCE(t) });
       if (t < 1) frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(tick);
     const end = setTimeout(() => (back ? gone.current() : setMoving(null)), ms + 40);
+    // nobody has caught it: it crawls home
+    const home = back ? undefined : setTimeout(() => goBack.current(), ms + LIE_MS);
     return () => {
       cancelAnimationFrame(frame);
       clearTimeout(end);
+      clearTimeout(home);
     };
     // the place changes while the end is being dragged: that is not a new fall
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [wire.id, back, held]);
   const p = moving ?? tip;
-  const slack = Math.min(90, 30 + Math.hypot(p.x - from.x, p.y - from.y) * 0.25);
-  const d = `M${from.x} ${from.y} C${from.x + from.dx * slack} ${from.y + from.dy * slack + slack * 0.5} ${p.x + (from.x - p.x) * 0.25} ${p.y + slack * 0.7} ${p.x} ${p.y}`;
+  const [m1, m2] = hang(from, p);
+  const d = `M${from.x} ${from.y} C${m1.x} ${m1.y} ${m2.x} ${m2.y} ${p.x} ${p.y}`;
   return (
     <g>
-      <g
-        className={locked ? undefined : "cursor-scissors"}
-        {...(!locked && {
-          role: "button",
-          tabIndex: 0,
-          "aria-label": "Убрать провод совсем",
-          onClick: onSnip,
-          onKeyDown: (ev: React.KeyboardEvent) => (ev.key === "Enter" || ev.key === "Delete") && onSnip?.(),
-        })}
-      >
-        <path d={d} fill="none" stroke="transparent" strokeWidth="30" />
+      <g pointerEvents="none">
         <path d={d} fill="none" stroke="#020617" strokeWidth="17" strokeLinecap="round" />
         <path d={d} fill="none" stroke={color} strokeWidth="10" strokeLinecap="round" />
       </g>
       <g className={locked ? undefined : "cursor-plug"} style={{ touchAction: "none" }} onPointerDown={locked ? undefined : onGrab}>
         <circle cx={p.x} cy={p.y} r="42" fill="transparent" />
-        {!locked && !moving && !held && <circle cx={p.x} cy={p.y} r="24" fill="none" stroke="#fde047" strokeWidth="4" className="spark-smoke" />}
+        {!locked && !held && <circle cx={p.x} cy={p.y} r="24" fill="none" stroke="#fde047" strokeWidth="4" className="spark-smoke" />}
         <circle cx={p.x} cy={p.y} r="14" fill="#fde68a" stroke="#0b1026" strokeWidth="4" />
       </g>
     </g>
@@ -307,26 +321,21 @@ export function CircuitBoard({
   const patch = (id: number, next: Partial<Loose>) => setLoose((l) => l.map((x) => (x.id === id ? { ...x, ...next } : x)));
   const paint = (w: Wire, i: number) => COLORS[(w.color ?? i) % COLORS.length];
 
-  /** One end comes off and falls on the table; the other one keeps holding. */
-  function detach(w: Wire, off: End) {
-    const at = endAt(parts, off);
-    setLoose((l) => [...l, { id: ++ids.current, end: off === w.a ? w.b : w.a, color: w.color ?? 0, start: { x: at.x, y: at.y }, tip: landing(parts, at) }]);
+  /** The far end comes off and falls on the table; the wire holds on to the end it was pulled from. */
+  function detach(w: Wire) {
+    const at = endAt(parts, w.b);
+    setLoose((l) => [...l, { id: ++ids.current, end: w.a, color: w.color ?? 0, start: { x: at.x, y: at.y }, tip: landing(parts, at) }]);
   }
-  function snip(w: Wire, near?: Point) {
-    const far = (e: End) => (near ? Math.hypot(endAt(parts, e).x - near.x, endAt(parts, e).y - near.y) : 0);
-    detach(w, far(w.a) < far(w.b) ? w.a : w.b);
+  function snip(w: Wire) {
+    detach(w);
     onCut?.(w);
   }
-  // in the shows: the wire falls, lies for a moment and is taken away
+  // in the shows it comes off by itself
   const shown = show?.cut;
   useEffect(() => {
     if (!shown) return;
-    detach(shown, shown.b);
-    const t = setTimeout(() => setLoose((l) => l.map((x) => ({ ...x, back: true }))), 1500);
-    return () => {
-      clearTimeout(t);
-      setLoose([]);
-    };
+    detach(shown);
+    return () => setLoose([]);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shown]);
 
@@ -358,7 +367,7 @@ export function CircuitBoard({
       if (!w) return;
       const q = point(ev);
       const hit = nearest(q.x, q.y);
-      if (hit.d >= 60) patch(w.id, { held: false, tip: inside(q), start: inside(q) }); // it stays where it was put
+      if (hit.d >= 60) patch(w.id, { held: false, tip: inside(q), start: inside(q) }); // put on the table: lies a little and crawls home
       else if (hit.e === w.end) patch(w.id, { held: false, back: true }); // brought back to its own end: not needed any more
       else {
         onConnect?.(w.end, hit.e, w.color);
@@ -475,10 +484,7 @@ export function CircuitBoard({
                   role: "button",
                   tabIndex: 0,
                   "aria-label": "Убрать провод",
-                  onClick: (ev: React.MouseEvent) => {
-                    const t = svg.current!.getScreenCTM()!.inverse();
-                    snip(w, { x: ev.clientX * t.a + t.e, y: ev.clientY * t.d + t.f });
-                  },
+                  onClick: () => snip(w),
                   onKeyDown: (ev: React.KeyboardEvent) => (ev.key === "Enter" || ev.key === "Delete") && snip(w),
                 })}
               >
@@ -504,12 +510,12 @@ export function CircuitBoard({
               color={COLORS[w.color % COLORS.length]}
               locked={locked}
               onGone={() => setLoose((l) => l.filter((x) => x.id !== w.id))}
-              onSnip={() => patch(w.id, { back: true })}
+              onBack={() => patch(w.id, { back: true })}
               onGrab={(ev) => {
                 ev.preventDefault();
                 svg.current!.setPointerCapture(ev.pointerId);
                 setGrabbed(w.id);
-                patch(w.id, { held: true, tip: inside(point(ev)) });
+                patch(w.id, { held: true, back: false, tip: inside(point(ev)) });
               }}
             />
           ))}

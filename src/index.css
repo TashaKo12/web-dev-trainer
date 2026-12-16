@@ -22,6 +22,10 @@ html.dark {
   color-scheme: dark;
 }
 
+/* the page scrolls as usual, only its scroll bar is not seen */
+html { scrollbar-width: none; }
+html::-webkit-scrollbar { display: none; }
+
 body {
   margin: 0;
   font-family: "Nunito Sans", "Nunito", system-ui, sans-serif;

@@ -28,6 +28,8 @@ export type Topic = {
   id: string;
   /** The chapter where it is needed first. */
   chapter: number;
+  /** The level that meets it first: the topic is shown right before it. */
+  before: string;
   title: string;
   emoji: string;
   /** The parts this topic is about: the level shows only the topics of its own parts. */
@@ -46,6 +48,7 @@ const sw: Part = { id: "sw", kind: "switch", name: "выключатель", x: 
 export const TOPICS: Topic[] = [
   {
     id: "join",
+    before: "1-1",
     chapter: 1,
     title: "Как соединять цепь",
     emoji: "🔗",
@@ -67,30 +70,8 @@ export const TOPICS: Topic[] = [
     },
   },
   {
-    id: "lamp",
-    chapter: 1,
-    title: "Почему горит лампа",
-    emoji: "💡",
-    kinds: ["lamp"],
-    text: [
-      "Внутри лампы спрятана очень тонкая проволочка — нить. Электронам в ней тесно, как людям в узком коридоре. Они толкаются, и нить нагревается.",
-      "Она становится такой горячей, что начинает светиться. Вот и весь секрет: лампа горит, потому что ток раскаляет нить.",
-      "Нет тока — нить остывает, и лампа гаснет. Ток слабый — светит тускло. Ток слишком сильный — нить перегорает, и лампу нужно менять.",
-    ],
-    steps: ["Подключи оба конца лампы: один к плюсу, другой к минусу.", "Плюс и минус у лампы можно менять местами, ей всё равно."],
-    careful: "Настоящая лампа такого типа сильно нагревается. Не трогай её, пока горит.",
-    demo: {
-      parts: [bat(), lamp({ need: 6 })],
-      wires: [["eye.a", "bat.a"], ["eye.b", "bat.b"]],
-      acts: [
-        { say: "Лампе нужно 6 вольт, а приходит 3. Нить тёплая, но светит тускло." },
-        { say: "Даём 6 вольт. Нить раскалилась, и лампа горит ярко!", cells: { bat: 2 } },
-        { say: "Даём 9 вольт. Это слишком много: нить перегорела.", cells: { bat: 3 } },
-      ],
-    },
-  },
-  {
     id: "battery",
+    before: "1-1",
     chapter: 1,
     title: "Батарейка",
     emoji: "🔋",
@@ -113,7 +94,32 @@ export const TOPICS: Topic[] = [
     },
   },
   {
+    id: "lamp",
+    before: "1-1",
+    chapter: 1,
+    title: "Почему горит лампа",
+    emoji: "💡",
+    kinds: ["lamp"],
+    text: [
+      "Внутри лампы спрятана очень тонкая проволочка — нить. Электронам в ней тесно, как людям в узком коридоре. Они толкаются, и нить нагревается.",
+      "Она становится такой горячей, что начинает светиться. Вот и весь секрет: лампа горит, потому что ток раскаляет нить.",
+      "Нет тока — нить остывает, и лампа гаснет. Ток слабый — светит тускло. Ток слишком сильный — нить перегорает, и лампу нужно менять.",
+    ],
+    steps: ["Подключи оба конца лампы: один к плюсу, другой к минусу.", "Плюс и минус у лампы можно менять местами, ей всё равно."],
+    careful: "Настоящая лампа такого типа сильно нагревается. Не трогай её, пока горит.",
+    demo: {
+      parts: [bat(), lamp({ need: 6 })],
+      wires: [["eye.a", "bat.a"], ["eye.b", "bat.b"]],
+      acts: [
+        { say: "Лампе нужно 6 вольт, а приходит 3. Нить тёплая, но светит тускло." },
+        { say: "Даём 6 вольт. Нить раскалилась, и лампа горит ярко!", cells: { bat: 2 } },
+        { say: "Даём 9 вольт. Это слишком много: нить перегорела.", cells: { bat: 3 } },
+      ],
+    },
+  },
+  {
     id: "switch",
+    before: "1-3",
     chapter: 1,
     title: "Выключатель",
     emoji: "🎚️",
@@ -139,6 +145,7 @@ export const TOPICS: Topic[] = [
   },
   {
     id: "short",
+    before: "1-2",
     chapter: 1,
     title: "Короткое замыкание",
     emoji: "🔥",
@@ -162,6 +169,7 @@ export const TOPICS: Topic[] = [
   },
   {
     id: "materials",
+    before: "2-1",
     chapter: 2,
     title: "Что пропускает ток",
     emoji: "🔑",
@@ -186,6 +194,7 @@ export const TOPICS: Topic[] = [
   },
   {
     id: "button",
+    before: "2-3",
     chapter: 2,
     title: "Кнопка",
     emoji: "🔴",
@@ -208,6 +217,7 @@ export const TOPICS: Topic[] = [
   },
   {
     id: "buzzer",
+    before: "2-1",
     chapter: 2,
     title: "Пищалка",
     emoji: "🔊",
@@ -227,6 +237,7 @@ export const TOPICS: Topic[] = [
   },
   {
     id: "break",
+    before: "2-2",
     chapter: 2,
     title: "Как искать обрыв",
     emoji: "🔍",
@@ -248,6 +259,7 @@ export const TOPICS: Topic[] = [
   },
   {
     id: "volts",
+    before: "3-1",
     chapter: 3,
     title: "Напряжение и вольты",
     emoji: "⚡",
@@ -271,6 +283,7 @@ export const TOPICS: Topic[] = [
   },
   {
     id: "motor",
+    before: "3-1",
     chapter: 3,
     title: "Мотор",
     emoji: "🛞",
@@ -297,6 +310,7 @@ export const TOPICS: Topic[] = [
   },
   {
     id: "led",
+    before: "4-1",
     chapter: 4,
     title: "Светодиод",
     emoji: "🚦",
@@ -325,6 +339,7 @@ export const TOPICS: Topic[] = [
   },
   {
     id: "resistor",
+    before: "4-1",
     chapter: 4,
     title: "Резистор",
     emoji: "🚰",
@@ -348,6 +363,7 @@ export const TOPICS: Topic[] = [
   },
   {
     id: "together",
+    before: "4-3",
     chapter: 4,
     title: "Друг за другом или рядом",
     emoji: "👯",
@@ -372,6 +388,7 @@ export const TOPICS: Topic[] = [
   },
   {
     id: "cpu",
+    before: "5-1",
     chapter: 5,
     title: "Контроллер: мозг робота",
     emoji: "🧠",
@@ -398,6 +415,9 @@ export const TOPICS: Topic[] = [
     },
   },
 ];
+
+/** Under this name it is remembered that the topic has been read (see readingPause.ts). */
+export const topicKey = (t: Topic) => `spark-topic:${t.id}`;
 
 export const demoSetup = (d: Demo): Setup => ({
   wires: [...(d.wires ?? []).map(([a, b], color): Wire => ({ a, b, color })), ...(d.broken ?? []).map(([a, b]): Wire => ({ a, b, broken: true, fixed: true }))],
