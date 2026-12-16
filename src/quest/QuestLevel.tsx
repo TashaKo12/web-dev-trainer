@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { Footprints, Lightbulb, Play, RotateCcw, Star, Trash2, Undo2 } from "lucide-react";
 import { readDraft, writeDraft } from "../lib/drafts";
-import { useRoomBelow } from "../components/useRoomBelow";
+import { useListRoom } from "../components/useRoomBelow";
 import { BAYS, DIARY, mapsOf } from "./data";
 import {
   bestLength,
@@ -92,7 +92,7 @@ function savedProgram(id: string | null): Program {
 
 function LevelScreen() {
   const { bay: bayParam, level: levelParam } = useParams();
-  const side = useRoomBelow<HTMLDivElement>();
+  const side = useListRoom<HTMLDivElement, HTMLDivElement>();
   const navigate = useNavigate();
   const save = useQuest();
   const bay = BAYS.find((b) => String(b.id) === bayParam);
@@ -120,6 +120,15 @@ function LevelScreen() {
   useEffect(() => {
     if (blockCount(program) || readDraft(draftId)) writeDraft(draftId, JSON.stringify(program));
   }, [program, draftId]);
+
+  // a long program scrolls inside its box: keep the command just added in sight
+  const count = blockCount(program);
+  const before = useRef(count);
+  useEffect(() => {
+    const box = side.list.current;
+    if (box && into === "main" && count > before.current) box.scrollTop = box.scrollHeight;
+    before.current = count;
+  }, [count, into, side.list]);
 
   // a new level: start over
   useEffect(() => {
@@ -369,7 +378,7 @@ function LevelScreen() {
           </div>
         </div>
 
-        <div ref={side.ref} style={{ maxHeight: side.room }} className="flex min-h-0 flex-col gap-4">
+        <div ref={side.column} className="flex flex-col gap-4 self-start">
           <div className="shrink-0 rounded-xl border border-[#e6e7ee] bg-white p-4 shadow-sm">
             <p className="mb-2 text-sm font-extrabold text-slate-500">Команды — нажимай, чтобы добавить:</p>
             <div className="flex flex-wrap gap-2">
@@ -394,7 +403,7 @@ function LevelScreen() {
             </div>
           </div>
 
-          <div className="flex min-h-0 flex-col rounded-xl border border-[#e6e7ee] bg-white p-4 shadow-sm">
+          <div className="rounded-xl border border-[#e6e7ee] bg-white p-4 shadow-sm">
             <div className="mb-2 flex shrink-0 items-center justify-between gap-2">
               <p className="text-sm font-extrabold text-slate-500">
                 Программа Пикселя: {total} {plural(total)}
@@ -425,7 +434,7 @@ function LevelScreen() {
                 </button>
               </div>
             </div>
-            <div className="min-h-0 flex-1 overflow-y-auto">
+            <div ref={side.list} style={{ maxHeight: side.room }} className="-m-1 overflow-y-auto p-1">
             <ProgramView
               program={program}
               into={into}

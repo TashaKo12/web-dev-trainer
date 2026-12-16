@@ -282,7 +282,7 @@ export function BeaconLevelPage() {
 function LevelScreen() {
   const { level: param } = useParams();
   const navigate = useNavigate();
-  const side = useRoomBelow<HTMLDivElement>();
+  const side = useRoomBelow<HTMLDivElement>(24);
   const save = beaconStars.use();
   const quest = useQuest();
   const index = ALL_LEVELS.findIndex((l) => l.id === param);
