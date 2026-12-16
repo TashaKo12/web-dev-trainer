@@ -6,7 +6,7 @@ import { key, type Frame, type Grid } from "./engine";
 // The map fits the window: as wide as its column allows, and only as tall as the room left below it on the screen.
 
 const ITEM: Record<string, string> = { "*": "💎", D: "📜" };
-const MAX_CELL = 150;
+const MAX_CELL = 180;
 const FRAME = 20; // the board's border and padding, in px
 const BELOW = 3.75; // the legend under the map and the page's bottom padding, in rem (the root size grows on big screens)
 
@@ -24,9 +24,9 @@ export function useCellSize(w: number, h: number) {
       const byWidth = (el.clientWidth - FRAME) / w;
       // the room from the map's top to the bottom of the window, minus the line under the map
       const top = el.getBoundingClientRect().top + window.scrollY;
-      const room = Math.max(window.innerHeight * 0.45, window.innerHeight - top - BELOW * rem());
+      const room = Math.max(window.innerHeight * 0.35, window.innerHeight - top - BELOW * rem());
       const byHeight = (room - FRAME) / h;
-      setCell(Math.max(36, Math.floor(Math.min(byWidth, byHeight, MAX_CELL))));
+      setCell(Math.max(28, Math.floor(Math.min(byWidth, byHeight, MAX_CELL))));
     };
     fit();
     const ro = new ResizeObserver(fit);

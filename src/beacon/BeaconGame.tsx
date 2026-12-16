@@ -11,6 +11,7 @@ import { BeaconBoard } from "./BeaconBoard";
 import { ALL_LEVELS, BEACON_INTRO, BEACON_OUTRO, DECKS, LANGUAGE_THEORY, type Deck } from "./data";
 import { initial, parse, parseGrid, run, type RunResult } from "./engine";
 import { CatalogBanner } from "../components/CatalogBanner";
+import { FitBox, FitDialog } from "../components/FitBox";
 import { useRoomBelow } from "../components/useRoomBelow";
 
 // Станция «Маяк»: the station map (decks of levels) and one level — write the code, run it, watch Pixel.
@@ -282,7 +283,7 @@ export function BeaconLevelPage() {
 function LevelScreen() {
   const { level: param } = useParams();
   const navigate = useNavigate();
-  const side = useRoomBelow<HTMLDivElement>(24);
+  const side = useRoomBelow<HTMLDivElement>(20);
   const save = beaconStars.use();
   const quest = useQuest();
   const index = ALL_LEVELS.findIndex((l) => l.id === param);
@@ -402,31 +403,31 @@ function LevelScreen() {
 
   return (
     <div>
-      <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
-        <div>
+      <div className="mb-4 flex flex-wrap items-end justify-between gap-3 low:mb-1.5 low:items-center">
+        <div className="low:flex low:flex-row-reverse low:items-baseline low:gap-3">
           <p className="text-sm font-extrabold uppercase tracking-wide text-violet-500">
             {deck.emoji} {deck.name} · уровень {level.id.split("-")[1]} из {deck.levels.length}
           </p>
-          <h1 className="text-2xl font-extrabold text-slate-800 sm:text-3xl dark:text-slate-100">
+          <h1 className="text-2xl font-extrabold text-slate-800 sm:text-3xl low:!text-xl dark:text-slate-100">
             {level.boss && "👑 "}
             {level.title}
           </h1>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Stars n={save.stars[level.id] ?? 0} size="h-6 w-6" />
-          <button type="button" onClick={() => setTheory(deck.theory)} className="inline-flex items-center gap-1.5 rounded-full border-2 border-violet-200 bg-white px-4 py-1.5 text-sm font-extrabold text-violet-600 hover:border-violet-400">
+          <button type="button" onClick={() => setTheory(deck.theory)} className="inline-flex items-center gap-1.5 rounded-full border-2 border-violet-200 bg-white px-4 py-1.5 text-sm font-extrabold text-violet-600 low:py-0.5 hover:border-violet-400">
             <BookOpen className="h-4 w-4" strokeWidth={2.4} /> Теория
           </button>
-          <button type="button" onClick={() => setTheory(LANGUAGE_THEORY)} className="rounded-full border-2 border-slate-200 bg-white px-4 py-1.5 text-sm font-bold text-slate-500 hover:border-violet-300">
+          <button type="button" onClick={() => setTheory(LANGUAGE_THEORY)} className="rounded-full border-2 border-slate-200 bg-white px-4 py-1.5 text-sm font-bold text-slate-500 low:py-0.5 hover:border-violet-300">
             Все команды
           </button>
         </div>
       </div>
 
-      <div className="mb-5 flex items-end gap-3">
-        <BoltFigure className="w-14 shrink-0 sm:w-16" />
+      <div className="mb-5 flex items-end gap-3 low:mb-2.5">
+        <BoltFigure className="w-14 shrink-0 sm:w-16 low:!w-10" />
         <div
-          className={`flex-1 rounded-3xl rounded-bl-md border px-4 py-3 font-semibold ${
+          className={`flex-1 rounded-3xl rounded-bl-md border px-4 py-3 font-semibold low:py-1.5 ${
             message?.tone === "bad" ? "border-rose-200 bg-rose-50 text-rose-800" : message ? "border-emerald-200 bg-emerald-50 text-emerald-800" : "border-orange-200 bg-orange-50 text-slate-700"
           }`}
         >
@@ -439,16 +440,17 @@ function LevelScreen() {
         </div>
       </div>
 
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
+      <div className="grid gap-5 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] low:!grid-cols-[minmax(0,1fr)_minmax(0,1fr)] low:gap-4">
         <div>
           <BeaconBoard grid={grid} state={state} />
-          <p className="mt-3 text-center text-sm font-semibold text-slate-400">
+          <p className="mt-3 text-center text-sm font-semibold text-slate-400 low:mt-1.5">
             Зажги все 💡{level.map.join("").includes("x") ? " и вставь батарейки 🔋 во все розетки 🔌" : ""}.
           </p>
         </div>
 
-        <div ref={side.ref} style={{ maxHeight: side.room }} className="flex min-h-0 flex-col gap-4">
-          <div className="flex min-h-0 flex-col rounded-xl border border-[#e6e7ee] bg-white p-4 shadow-sm">
+        <div ref={side.ref} className="self-start">
+        <FitBox room={side.room} min={0.55} className="flex flex-col gap-4 low:gap-2.5">
+          <div className="flex min-h-0 flex-col rounded-xl border border-[#e6e7ee] bg-white p-4 shadow-sm low:p-2.5">
             <div className="mb-2 flex shrink-0 flex-wrap items-center justify-between gap-2">
               <p className="text-sm font-extrabold uppercase tracking-wide text-slate-500">Код Пикселя</p>
               <p className="text-sm font-bold text-slate-400">
@@ -458,7 +460,7 @@ function LevelScreen() {
             <div className="min-h-[7rem] overflow-y-auto rounded-2xl">
               <CodeEditor value={code} onChange={edit} readOnly={playing} active={result ? state.line : null} error={errorLine} area={area} />
             </div>
-            <div className="mt-3 flex shrink-0 flex-wrap gap-2">
+            <div className="mt-3 flex shrink-0 flex-wrap gap-2 low:mt-2">
               <button
                 type="button"
                 onClick={start}
@@ -476,11 +478,11 @@ function LevelScreen() {
             </div>
           </div>
 
-          <div className="min-h-[8rem] shrink overflow-y-auto rounded-xl border border-[#e6e7ee] bg-white p-4 shadow-sm">
+          <div className="min-h-[8rem] shrink overflow-y-auto rounded-xl border border-[#e6e7ee] bg-white p-4 shadow-sm low:min-h-[6rem] low:p-2.5">
             <p className="mb-2 text-sm font-extrabold uppercase tracking-wide text-slate-500">Шпаргалка</p>
             <ul className="grid gap-1.5 sm:grid-cols-2">
-              {known.map((w) => (
-                <li key={w.word}>
+              {known.map((w, i) => (
+                <li key={i}>
                   <button
                     type="button"
                     onClick={() => type(w.word)}
@@ -495,12 +497,12 @@ function LevelScreen() {
             </ul>
             <p className="mt-2 text-xs text-slate-400">Одна команда — одна строка. Tab делает отступ. Слово можно напечатать или нажать в шпаргалке.</p>
           </div>
+        </FitBox>
         </div>
       </div>
 
       {won && (
-        <div className="fixed inset-0 z-40 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm">
-          <div className="animate-fade-in max-h-[92vh] w-full max-w-md overflow-y-auto rounded-3xl bg-white p-6 text-center shadow-2xl">
+        <FitDialog>
             <p className="text-sm font-extrabold uppercase tracking-wide text-emerald-500">Уровень пройден!</p>
             <div className="my-3 flex justify-center">
               <Stars n={won.stars} size="h-14 w-14" />
@@ -529,8 +531,7 @@ function LevelScreen() {
                 {next ? "Следующий уровень →" : "Маяк горит! →"}
               </button>
             </div>
-          </div>
-        </div>
+        </FitDialog>
       )}
     </div>
   );

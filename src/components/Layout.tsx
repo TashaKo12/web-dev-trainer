@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useLayoutEffect } from "react";
 import { TeacherRequestDialog } from "./TeacherRequestDialog";
 import { trainers } from "../trainers/registry";
 import { setTimeTopic } from "../lib/timeTracker";
@@ -69,6 +69,11 @@ export function Layout() {
   const game = pathname.match(/^\/(logic|keys|beacon|studio)\/[\w-]+$/);
   // a level is played on one screen: no footer under it, so the page does not scroll
   const level = !!quest?.[2] || (!!game && game[1] !== "studio");
+  // before the children measure themselves: the root size depends on it
+  useLayoutEffect(() => {
+    document.documentElement.toggleAttribute("data-level", level);
+    window.dispatchEvent(new Event("resize"));
+  }, [level]);
   const back =
     pathname === "/" || pathname === "" || pathname === "/python" || pathname === "/js" || pathname === "/sql"
       ? null
@@ -106,12 +111,12 @@ export function Layout() {
       </div>
       <SideRail pathname={pathname} />
       <header className="sticky top-0 z-20 border-b border-[#e6e7ee] bg-white dark:border-slate-800/80 dark:bg-slate-950/90 dark:backdrop-blur-md">
-        <div className="flex items-center justify-between gap-3 px-5 py-3 sm:px-7">
+        <div className={`flex items-center justify-between gap-3 px-5 sm:px-7 ${level ? "py-3 low:py-1" : "py-3"}`}>
           <a href={HUB_URL} className="flex items-center gap-2.5">
             <span className="flex h-10 w-10 items-center justify-center rounded-full border-2 border-[#5b2ee0] text-[#5b2ee0] dark:border-violet-400 dark:text-violet-300">
               <Blocks className="h-5 w-5" strokeWidth={2.2} />
             </span>
-            <span className="hidden leading-none min-[360px]:block">
+            <span className="hidden leading-none min-[440px]:block">
               <span className="block text-lg font-extrabold uppercase tracking-wide text-[#4d16c9] dark:text-violet-300">Тренажёры</span>
               <span className="block text-[0.625rem] font-semibold text-[#7c5cf0] dark:text-violet-400">программирование для детей</span>
             </span>
@@ -136,7 +141,7 @@ export function Layout() {
         </div>
       </header>
       {/* game levels need room for a big map or the keyboard */}
-      <main className={`animate-fade-in relative z-[15] mx-auto px-5 ${level ? "py-4" : "py-6 sm:py-7"} ${pathname.startsWith("/studio/") ? "max-w-none sm:px-4" : quest?.[2] || game ? "max-w-7xl" : "max-w-6xl"}`}>
+      <main className={`animate-fade-in relative z-[15] mx-auto px-5 ${level ? "py-4 low:py-2" : "py-6 sm:py-7"} ${pathname.startsWith("/studio/") ? "max-w-none sm:px-4" : quest?.[2] || game ? "max-w-7xl" : "max-w-6xl"}`}>
         {locked ? <SignInGate /> : waiting ? <ApprovalGate teacher={account!.pending} /> : closed ? <CourseClosedGate course={course!} open={account!.courses ?? []} /> : <Outlet />}
       </main>
       <footer hidden={level} className="mx-auto max-w-6xl px-5 py-10 text-center text-sm text-slate-400 dark:text-slate-600">

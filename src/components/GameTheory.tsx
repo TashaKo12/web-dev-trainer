@@ -6,11 +6,16 @@ export type CodeExample = { code: string; out?: string; note?: string };
 export type GameTheory = { title: string; text: string[]; examples: CodeExample[] };
 
 /** A piece of code (and what the program prints). Fixed colours: it looks the same in the light and the dark theme. */
-export function CodeBox({ code, out, note }: CodeExample) {
+export function CodeBox({ code, out, note, columns = 1 }: CodeExample & { columns?: 1 | 2 | 3 }) {
   return (
     <div className="overflow-hidden rounded-2xl border-2 border-[#334155] bg-[#0f172a] text-left">
       {note && <p className="border-b border-[#334155] bg-[#1e293b] px-4 py-2 text-sm font-semibold text-[#cbd5e1]">{note}</p>}
-      <pre className="overflow-x-auto px-4 py-3 font-mono text-[0.95rem] leading-relaxed text-[#a7f3d0]">{code}</pre>
+      <pre
+        className={`px-4 py-3 font-mono leading-relaxed text-[#a7f3d0] ${columns === 1 ? "overflow-x-auto text-[0.95rem]" : "whitespace-pre-wrap text-sm"}`}
+        style={columns === 1 ? undefined : { columnCount: columns, columnGap: "1rem" }}
+      >
+        {code}
+      </pre>
       {out && (
         <div className="border-t border-[#334155] px-4 py-2">
           <p className="text-xs font-bold uppercase tracking-wide text-[#94a3b8]">Результат</p>

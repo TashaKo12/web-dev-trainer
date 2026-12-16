@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { Footprints, Lightbulb, Play, RotateCcw, Star, Trash2, Undo2 } from "lucide-react";
 import { readDraft, writeDraft } from "../lib/drafts";
+import { FitBox, FitDialog } from "../components/FitBox";
 import { useListRoom } from "../components/useRoomBelow";
 import { BAYS, DIARY, mapsOf } from "./data";
 import {
@@ -90,6 +91,15 @@ function savedProgram(id: string | null): Program {
   }
 }
 
+/** Scrolls the box (and only the box, not the page) until the element in it is seen. */
+function showIn(box: HTMLElement, el: Element | null | undefined) {
+  if (!el) return;
+  const b = box.getBoundingClientRect();
+  const r = el.getBoundingClientRect();
+  if (r.bottom > b.bottom - 8) box.scrollTop += r.bottom - b.bottom + 12;
+  else if (r.top < b.top + 8) box.scrollTop -= b.top - r.top + 12;
+}
+
 function LevelScreen() {
   const { bay: bayParam, level: levelParam } = useParams();
   const side = useListRoom<HTMLDivElement, HTMLDivElement>();
@@ -126,9 +136,14 @@ function LevelScreen() {
   const before = useRef(count);
   useEffect(() => {
     const box = side.list.current;
-    if (box && into === "main" && count > before.current) box.scrollTop = box.scrollHeight;
+    if (box && count > before.current) showIn(box, box.querySelector("[data-open]")?.lastElementChild);
     before.current = count;
-  }, [count, into, side.list]);
+  }, [count, side.list]);
+  // …and the command Pixel is doing now
+  useEffect(() => {
+    const box = side.list.current;
+    if (box && shown) showIn(box, box.querySelector("[data-active]"));
+  }, [shown, side.list]);
 
   // a new level: start over
   useEffect(() => {
@@ -306,6 +321,8 @@ function LevelScreen() {
     if (next >= shots.length && results) finish(results, shots);
   }
 
+  const text = programText(program);
+  const lines = text.split("\n").length;
   const activeFrame = running && !done ? frame : null;
   const failedPath = done && lastResult && (lastResult.outcome === "bump" || lastResult.outcome === "dry") ? frame.path : null;
   const nextLevel = index + 1 < bay.levels.length ? `/quest/${bay.id}/${index + 2}` : `/quest/${bay.id}`;
@@ -317,13 +334,13 @@ function LevelScreen() {
 
   return (
     <div>
-      <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-        <div>
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-3 low:mb-1.5">
+        <div className="low:flex low:flex-row-reverse low:items-baseline low:gap-3">
           <p className="text-sm font-extrabold uppercase tracking-wide text-violet-500">
             {bay.emoji} {bay.name} · уровень {index + 1} из {bay.levels.length}
             {level.boss && " · 👑 испытание"}
           </p>
-          <h1 className="text-2xl font-extrabold text-slate-800 sm:text-3xl dark:text-slate-100">{level.title}</h1>
+          <h1 className="text-2xl font-extrabold text-slate-800 sm:text-3xl low:!text-xl dark:text-slate-100">{level.title}</h1>
         </div>
         <div className="flex gap-0.5" aria-label={`Лучший результат: ${gotStars} из 3 звёзд`}>
           {[1, 2, 3].map((n) => (
@@ -333,17 +350,17 @@ function LevelScreen() {
       </div>
 
       {/* Bolt explains the level (or what went wrong) */}
-      <div className="mb-5 flex items-end gap-3">
-        <BoltFigure className="w-16 shrink-0 sm:w-20" />
-        <div className="relative flex-1 rounded-3xl rounded-bl-md border border-orange-200 bg-orange-50 px-4 py-3 text-base font-semibold text-slate-700 sm:text-lg">
+      <div className="mb-5 flex items-end gap-3 low:mb-2.5">
+        <BoltFigure className="w-16 shrink-0 sm:w-20 low:!w-10" />
+        <div className="relative flex-1 rounded-3xl rounded-bl-md border border-orange-200 bg-orange-50 px-4 py-3 text-base font-semibold text-slate-700 sm:text-lg low:py-1.5 low:!text-base">
           {done && lastResult ? boltSays(lastResult, program, shots[shots.length - 1]?.v ?? 0, maps.length) : hint ? level.hint : level.intro}
         </div>
       </div>
 
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] low:!grid-cols-[minmax(0,1fr)_minmax(0,1fr)] low:gap-4">
         <div>
           {maps.length > 1 && (
-            <div className="mb-3 flex flex-wrap items-center justify-center gap-2">
+            <div className="mb-3 flex flex-wrap items-center justify-center gap-2 low:mb-1.5">
               <span className="text-sm font-extrabold text-slate-500">{running ? "Проверяем:" : "Посмотри все варианты:"}</span>
               {maps.map((_, v) => {
                 // a mark appears only once that variant has been played to the end on the board
@@ -368,7 +385,7 @@ function LevelScreen() {
             </div>
           )}
           <Board key={variant} grid={grid} frame={frame} exit={bay.exit} mood={mood} item={bay.item} visible={visible} />
-          <div className="mt-3 flex flex-wrap justify-center gap-x-4 gap-y-1 text-sm font-bold text-slate-500">
+          <div className="mt-3 flex flex-wrap justify-center gap-x-4 low:mt-1.5 gap-y-1 text-sm font-bold text-slate-500">
             <span>
               Цель: {sprouts ? "полить все 🌱 и " : ""}
               {gears ? `собрать все ${bay.item ?? "⚙️"} и ` : ""}дойти до {bay.exit}
@@ -378,9 +395,9 @@ function LevelScreen() {
           </div>
         </div>
 
-        <div ref={side.column} className="flex flex-col gap-4 self-start">
-          <div className="shrink-0 rounded-xl border border-[#e6e7ee] bg-white p-4 shadow-sm">
-            <p className="mb-2 text-sm font-extrabold text-slate-500">Команды — нажимай, чтобы добавить:</p>
+        <div ref={side.column} className="flex flex-col gap-4 self-start low:gap-2.5">
+          <div className="shrink-0 rounded-xl border border-[#e6e7ee] bg-white p-4 shadow-sm low:p-2.5">
+            <p className="mb-2 low:mb-1.5 text-sm font-extrabold text-slate-500 tiny:hidden">Команды — нажимай, чтобы добавить:</p>
             <div className="flex flex-wrap gap-2">
               {level.blocks.map((t) => {
                 const b = TOOL[t];
@@ -393,9 +410,9 @@ function LevelScreen() {
                     disabled={total >= MAX_BLOCKS || !!why}
                     title={why ?? undefined}
                     onClick={() => add(t)}
-                    className={`flex min-w-[5.5rem] flex-col items-center gap-0.5 rounded-2xl border-b-4 px-3 py-2 text-white shadow transition active:translate-y-0.5 active:border-b-2 disabled:opacity-40 ${b.cls}`}
+                    className={`flex items-center rounded-2xl border-b-4 px-3 text-white low:flex-row low:gap-1.5 low:py-1 ${level.blocks.length > 6 ? "gap-1 py-1.5 low:!gap-1 low:!px-2" : level.blocks.length > 3 ? "gap-1.5 py-1.5" : "min-w-[5.5rem] flex-col gap-0.5 py-2"} shadow transition active:translate-y-0.5 active:border-b-2 disabled:opacity-40 ${b.cls}`}
                   >
-                    <Icon className="h-7 w-7" strokeWidth={2.5} fill={t === "A" ? "currentColor" : "none"} />
+                    <Icon className={level.blocks.length > 3 ? "h-6 w-6" : "h-7 w-7 low:h-6 low:w-6"} strokeWidth={2.5} fill={t === "A" ? "currentColor" : "none"} />
                     <span className="text-sm font-extrabold">{b.label}</span>
                   </button>
                 );
@@ -403,8 +420,8 @@ function LevelScreen() {
             </div>
           </div>
 
-          <div className="rounded-xl border border-[#e6e7ee] bg-white p-4 shadow-sm">
-            <div className="mb-2 flex shrink-0 items-center justify-between gap-2">
+          <div className="rounded-xl border border-[#e6e7ee] bg-white p-4 shadow-sm low:p-2.5">
+            <div className="mb-2 low:mb-1 flex shrink-0 items-center justify-between gap-2">
               <p className="text-sm font-extrabold text-slate-500">
                 Программа Пикселя: {total} {plural(total)}
               </p>
@@ -435,6 +452,7 @@ function LevelScreen() {
               </div>
             </div>
             <div ref={side.list} style={{ maxHeight: side.room }} className="-m-1 overflow-y-auto p-1">
+            <FitBox room={side.room === undefined ? undefined : side.room - 9}>
             <ProgramView
               program={program}
               into={into}
@@ -446,35 +464,36 @@ function LevelScreen() {
               onSetCount={setCount}
               withFn={withFn}
             />
+            </FitBox>
             </div>
-            <div className="mt-3 flex shrink-0 flex-wrap items-center gap-2">
+            <div className="mt-3 flex shrink-0 flex-wrap items-center gap-2 low:mt-2.5 low:gap-1.5">
               <button
                 type="button"
                 onClick={start}
                 disabled={playing}
-                className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-emerald-500 to-teal-500 px-6 py-3 text-lg font-extrabold text-white shadow disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-emerald-500 to-teal-500 px-6 py-3 text-lg font-extrabold text-white shadow low:px-4 low:py-1.5 low:text-base disabled:opacity-50"
               >
                 <Play className="h-5 w-5" fill="currentColor" strokeWidth={2} />
                 Запустить
               </button>
-              <button type="button" onClick={step} disabled={playing} className="inline-flex items-center gap-1.5 rounded-full border-2 border-slate-200 px-4 py-2.5 font-bold text-slate-600 hover:bg-slate-50 disabled:opacity-50">
+              <button type="button" onClick={step} disabled={playing} className="inline-flex items-center gap-1.5 rounded-full border-2 border-slate-200 px-4 py-2.5 font-bold text-slate-600 low:px-3 low:py-1 hover:bg-slate-50 disabled:opacity-50">
                 <Footprints className="h-5 w-5" strokeWidth={2} />
                 По шагам
               </button>
               {running && (
-                <button type="button" onClick={stop} className="inline-flex items-center gap-1.5 rounded-full px-3 py-2.5 font-bold text-slate-400 hover:text-slate-600">
+                <button type="button" onClick={stop} className="inline-flex items-center gap-1.5 rounded-full px-3 py-2.5 font-bold text-slate-400 low:px-1.5 low:py-1 hover:text-slate-600">
                   <RotateCcw className="h-4 w-4" strokeWidth={2} />
                   На старт
                 </button>
               )}
-              <button type="button" onClick={() => setHint(true)} className="ml-auto inline-flex items-center gap-1 rounded-full px-3 py-2 text-sm font-bold text-amber-600 hover:bg-amber-50">
+              <button type="button" onClick={() => setHint(true)} className="ml-auto inline-flex items-center gap-1 rounded-full px-3 py-2 text-sm font-bold text-amber-600 low:px-1.5 low:py-1 hover:bg-amber-50">
                 <Lightbulb className="h-4 w-4" strokeWidth={2} />
                 Подсказка
               </button>
             </div>
           </div>
           {best !== null && (
-            <p className="shrink-0 text-center text-sm font-semibold text-slate-400">
+            <p className="shrink-0 text-center text-sm font-semibold text-slate-400 tiny:hidden">
               Лучшее решение — {best} {plural(best)}. Сможешь так же?
             </p>
           )}
@@ -482,8 +501,7 @@ function LevelScreen() {
       </div>
 
       {won && (
-        <div className="fixed inset-0 z-40 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm">
-          <div className="animate-fade-in max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-3xl bg-white p-6 text-center shadow-2xl">
+        <FitDialog wide>
             <p className="text-sm font-extrabold uppercase tracking-wide text-emerald-500">Уровень пройден!</p>
             <div className="my-3 flex justify-center gap-2">
               {[1, 2, 3].map((n) => (
@@ -496,6 +514,8 @@ function LevelScreen() {
                 />
               ))}
             </div>
+            <div className="text-left sm:grid sm:grid-cols-2 sm:gap-5">
+            <div>
             <ul className="mb-4 space-y-1 text-left text-sm font-semibold text-slate-600">
               <li>⭐ Дошёл до цели{maps.length > 1 ? " во всех вариантах" : ""}</li>
               <li className={won.short ? "" : "text-slate-400"}>
@@ -505,17 +525,19 @@ function LevelScreen() {
                 {won.all ? "⭐" : "☆"} Собрал всё: {cellsAll.includes("D") ? "кристаллы и листок" : "все кристаллы"}
               </li>
             </ul>
-            <div className="mb-4">
-              <p className="mb-2 text-left text-sm font-extrabold uppercase tracking-wide text-violet-500">💻 Твоя программа текстом — как пишут программисты</p>
-              <CodeBox code={programText(program)} />
-            </div>
-            {won.fresh > 0 && <p className="mb-3 rounded-2xl bg-sky-50 p-2 font-bold text-sky-700">+{won.fresh} 💎 в копилку</p>}
+            {won.fresh > 0 && <p className="mb-3 rounded-2xl bg-sky-50 p-2 text-center font-bold text-sky-700">+{won.fresh} 💎 в копилку</p>}
             {won.diary && DIARY[level.id] && (
               <div className="mb-4 rounded-2xl border border-amber-200 bg-amber-50 p-3 text-left">
                 <p className="mb-1 text-xs font-extrabold uppercase tracking-wide text-amber-700">📜 Ты нашёл листок из дневника! {DIARY[level.id].title}</p>
                 <p className="font-serif italic text-slate-700">{DIARY[level.id].text}</p>
               </div>
             )}
+            </div>
+            <div className="mb-4">
+              <p className="mb-2 text-left text-sm font-extrabold uppercase tracking-wide text-violet-500">💻 Твоя программа текстом — как пишут программисты</p>
+              <CodeBox code={text} columns={lines > 26 ? 3 : lines > 12 ? 2 : 1} />
+            </div>
+            </div>
             <div className="flex flex-wrap justify-center gap-2">
               <button
                 type="button"
@@ -531,8 +553,7 @@ function LevelScreen() {
                 {index + 1 < bay.levels.length ? "Следующий уровень →" : bay.finale ? "Открыть Сердце! →" : "Чиним отсек! →"}
               </button>
             </div>
-          </div>
-        </div>
+        </FitDialog>
       )}
     </div>
   );

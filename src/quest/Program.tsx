@@ -37,7 +37,7 @@ function Tile({ c, label, active, failed, onRemove }: { c: Cmd; label: string; a
   const b = TOOL[c];
   const Icon = b.icon;
   return (
-    <li className="group relative">
+    <li className="group relative" data-active={active || undefined}>
       <span
         className={`flex h-12 w-12 flex-col items-center justify-center rounded-xl border-b-4 text-white transition ${b.cls} ${active ? "scale-110 ring-4 ring-amber-300" : ""} ${
           failed ? "ring-4 ring-rose-500" : ""
@@ -79,6 +79,7 @@ function Container({
   const open = props.into === cpath;
   return (
     <ol
+      data-open={open || undefined}
       onClick={(e) => {
         e.stopPropagation();
         props.onInto(cpath);
@@ -210,7 +211,7 @@ function NodeView({ node, path, label, props }: { node: Node; path: string; labe
 
 export function ProgramView(props: Props & { withFn: boolean }) {
   return (
-    <div className="space-y-3">
+    <div className={`space-y-3 ${props.withFn ? "low:grid low:grid-cols-2 low:items-start low:gap-3 low:space-y-0" : ""}`}>
       {props.withFn && (
         <div className="rounded-2xl border-2 border-pink-300 bg-pink-50 p-2 text-pink-800" onClick={() => props.onInto("fn")}>
           <p className="mb-1.5 flex items-center gap-1.5 text-sm font-extrabold">
