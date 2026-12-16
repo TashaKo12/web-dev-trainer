@@ -4,7 +4,7 @@ import { BAYS, DIARY } from "./data";
 import { Dialogue } from "./Dialogue";
 import { TheoryButton, TheoryCard } from "../components/GameTheory";
 import { BAY_THEORY } from "./theory";
-import { Diploma } from "./Diploma";
+import { QuestDiploma } from "./Diploma";
 import { LevelPath } from "./StationParts";
 import { bayDone, bayOpen, levelOpen, markIntro, markOutro, useQuest } from "./progress";
 
@@ -48,7 +48,7 @@ export function QuestBay() {
     return (
       <div>
         {heading}
-        <Diploma />
+        <QuestDiploma />
         <div className="mt-6 flex flex-wrap justify-center gap-2">
           <button type="button" onClick={() => setScreen("secret")} className="rounded-full border-2 border-slate-200 px-5 py-2.5 font-bold text-slate-600">
             Послушать секрет ещё раз

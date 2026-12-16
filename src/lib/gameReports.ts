@@ -1,5 +1,5 @@
 import { BAYS } from "../quest/data";
-import { DECKS } from "../beacon/data";
+import { STATIONS } from "../beacon/data";
 import { ISLANDS } from "../logic/data";
 import { KEYS_LEVELS } from "../keys/data";
 import type { Activity, Getter } from "./reports";
@@ -17,10 +17,10 @@ export const GAMES: Game[] = [
     id: "quest", course: "quest", title: "Тайна станции", emoji: "🛰️", path: "/quest", storageKey: "wdt:quest",
     parts: BAYS.map((b) => ({ name: b.name, emoji: b.emoji, levels: b.levels })),
   },
-  {
-    id: "beacon", course: "quest", title: "Станция «Маяк»", emoji: "🗼", path: "/beacon", storageKey: "wdt:beacon",
-    parts: DECKS.map((d) => ({ name: d.name, emoji: d.emoji, levels: d.levels })),
-  },
+  ...STATIONS.map((s): Game => ({
+    id: s.id, course: "quest", title: s.title, emoji: s.emoji, path: `/${s.id}`, storageKey: s.storageKey,
+    parts: s.decks.map((d) => ({ name: d.name, emoji: d.emoji, levels: d.levels })),
+  })),
   {
     id: "logic", course: "logic", title: "Остров загадок", emoji: "🏝️", path: "/logic", storageKey: "wdt:logic",
     parts: ISLANDS.map((i) => ({ name: i.name, emoji: i.emoji, levels: i.puzzles.map((p) => ({ id: p.id, title: p.q })) })),

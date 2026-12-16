@@ -1,22 +1,30 @@
 import type { GameTheory } from "../components/GameTheory";
 import type { Line } from "../quest/data";
-import type { Dir } from "./engine";
+import type { Lang, Start } from "./engine";
+import { MINE_DECKS, MINE_INTRO, MINE_LANGUAGE, MINE_OUTRO } from "./mine";
+import { PORT_DECKS, PORT_INTRO, PORT_LANGUAGE, PORT_OUTRO } from "./port";
 
-// Станция «Маяк» — the second station of «Тайна станции». Pixel writes commands as words:
-// he lights the lamps of a space lighthouse and carries batteries to its sockets.
+// The stations where Pixel writes commands as words: «Маяк» (the second, its levels are here), «Рудник» (mine.ts)
+// and «Космопорт» (port.ts). All three work the same way; what differs is in STATIONS below.
 
-export type BeaconLevel = {
+/** One map of a level. `say` — the number the computer T waits for. */
+export type LevelMap = { map: string[]; start: Start; say?: number };
+
+export type StationLevel = {
   id: string;
   title: string;
-  /** . floor, # wall, o lamp, b battery, x socket. */
+  /** See Cell in engine.ts. */
   map: string[];
-  start: { x: number; y: number; dir: Dir };
+  start: Start;
+  say?: number;
+  /** Other maps of the same level: one program must pass them all. */
+  more?: { map: string[]; start?: Start; say?: number }[];
   intro: string;
   hint: string;
   /** A program that solves the level: checked by a script; its length is the goal for the second star. */
   solution: string;
   /** Words the program must use: the level is about them. */
-  require?: ("повтори" | "команда")[];
+  require?: string[];
   boss?: boolean;
 };
 
@@ -24,16 +32,18 @@ export type Deck = {
   id: number;
   name: string;
   emoji: string;
-  /** The letter that lights up on the lighthouse when the deck is repaired. */
+  /** What the child gets for the repaired deck: a letter on the lighthouse, a crystal, a part of the launch code. */
   letter: string;
   about: string;
   /** The new words of the deck: the cheat sheet in every level. */
   words: { word: string; about: string }[];
   theory: GameTheory;
-  levels: BeaconLevel[];
+  levels: StationLevel[];
 };
 
-export const BEACON_INTRO: Line[] = [
+export const mapsOf = (l: StationLevel): LevelMap[] => [{ map: l.map, start: l.start, say: l.say }, ...(l.more ?? []).map((m) => ({ map: m.map, start: m.start ?? l.start, say: m.say }))];
+
+const BEACON_INTRO: Line[] = [
   { who: "pixel", text: "Болтик, смотри в иллюминатор! Там мигает огонёк — совсем слабый." },
   { who: "bolt", text: "Это станция «Маяк». Её огни показывают кораблям дорогу между звёздами. Похоже, метеоритный дождь разбил ей пульт." },
   { who: "note", text: "Пиксель, это снова я. Маяк гаснет — без него корабли собьются с пути. Почини его!" },
@@ -42,7 +52,7 @@ export const BEACON_INTRO: Line[] = [
   { who: "note", text: "Именно. Блоки — это слова, которые кто-то уже написал за тебя. Теперь ты будешь писать их сам." },
 ];
 
-export const BEACON_OUTRO: Line[] = [
+const BEACON_OUTRO: Line[] = [
   { who: "station", text: "Маяк включён. Свет виден на миллион километров." },
   { who: "bolt", text: "Смотри, на башне горят буквы! К… О… Д…" },
   { who: "pixel", text: "КОД! Маяк светит словом «КОД»!" },
@@ -53,7 +63,7 @@ export const BEACON_OUTRO: Line[] = [
 ];
 
 /** The language of the lighthouse: shown before the first level and opened again from the station map. */
-export const LANGUAGE_THEORY: GameTheory = {
+const LANGUAGE_THEORY: GameTheory = {
   title: "Язык маяка: команды словами",
   text: [
     "На первой станции ты собирал программу из блоков. Здесь блоков нет: пульт маяка понимает только написанные слова. Текст программы называется кодом.",
@@ -69,7 +79,7 @@ export const LANGUAGE_THEORY: GameTheory = {
   ],
 };
 
-export const DECKS: Deck[] = [
+const BEACON_DECKS: Deck[] = [
   {
     id: 1,
     name: "Пульт управления",
@@ -254,4 +264,132 @@ export const DECKS: Deck[] = [
   },
 ];
 
-export const ALL_LEVELS = DECKS.flatMap((d) => d.levels);
+export type Station = {
+  id: "beacon" | "mine" | "port";
+  /** Never change: the progress is saved under this key. */
+  storageKey: string;
+  lang: Lang;
+  emoji: string;
+  title: string;
+  kicker: string;
+  note: string;
+  /** «Палуба» 1 */
+  part: string;
+  /** «Сначала почини палубу» 1 */
+  before: string;
+  prizes: string;
+  prizeColor: string;
+  /** Under the name of a repaired part; `short` is for the window after its last level. */
+  repaired: (letter: string) => string;
+  won: (letter: string) => string;
+  finale: { closed: string; open: string; done: string; locked: string; outro: string; win: string };
+  intro: Line[];
+  outro: Line[];
+  language: GameTheory;
+  languageLabel: string;
+  start: string;
+  map: string;
+  /** Why the station is closed and what to pass first. */
+  closed: { first: string; text: string; to: string; label: string };
+  reading: string;
+  decks: Deck[];
+};
+
+export const STATIONS: Station[] = [
+  {
+    id: "beacon",
+    storageKey: "wdt:beacon",
+    lang: 2,
+    emoji: "🗼",
+    title: "Станция «Маяк»",
+    kicker: "Вторая станция",
+    note: "Пиши команды словами и зажги огни маяка.",
+    part: "Палуба",
+    before: "Сначала почини палубу",
+    prizes: "🔤 Буквы",
+    prizeColor: "#f59e0b",
+    repaired: (l) => `Починена! На башне горит «${l}».`,
+    won: (l) => `🗼 На башне маяка загорелась буква «${l}»!`,
+    finale: {
+      closed: "Здесь спит большой огонь маяка. Он проснётся, когда загорятся все четыре буквы.",
+      open: "Все буквы горят! Нажми — и зажги большой огонь маяка.",
+      done: "Маяк горит! Нажми, чтобы снова зажечь большой огонь или узнать секрет маяка.",
+      locked: "Вершина откроется, когда загорятся все четыре буквы!",
+      outro: "🗼 Секрет маяка",
+      win: "Маяк горит! →",
+    },
+    intro: BEACON_INTRO,
+    outro: BEACON_OUTRO,
+    language: LANGUAGE_THEORY,
+    languageLabel: "Язык маяка: все команды",
+    start: "Понятно, чиним маяк!",
+    map: "На карту маяка",
+    closed: { first: "Сначала открой Сердце станции", text: "Маяк виден только из Сердца первой станции. Сначала пройди «Тайну станции» до конца!", to: "/quest", label: "К первой станции" },
+    reading: "Маяк читает код…",
+    decks: BEACON_DECKS,
+  },
+  {
+    id: "mine",
+    storageKey: "wdt:mine",
+    lang: 3,
+    emoji: "⛏️",
+    title: "Станция «Рудник»",
+    kicker: "Третья станция",
+    note: "Научи программу смотреть вокруг и решать самой.",
+    part: "Участок",
+    before: "Сначала пройди участок",
+    prizes: "💎 Кристаллы",
+    prizeColor: "#0891b2",
+    repaired: () => "Пройден! Большой кристалл у тебя.",
+    won: () => "💎 Найден большой кристалл для подъёмника!",
+    finale: {
+      closed: "Подъёмник молчит. Он заработает, когда найдутся все четыре больших кристалла.",
+      open: "Все кристаллы на месте! Нажми — и выведи шахтёров наверх.",
+      done: "Шахтёры спасены! Нажми, чтобы пройти дорогу снова или вспомнить конец истории.",
+      locked: "Подъёмник заработает, когда найдутся все четыре кристалла!",
+      outro: "⛏️ Шахтёры спасены",
+      win: "Наверх! →",
+    },
+    intro: MINE_INTRO,
+    outro: MINE_OUTRO,
+    language: MINE_LANGUAGE,
+    languageLabel: "Язык рудника: новые слова",
+    start: "Понятно, спускаемся!",
+    map: "На карту рудника",
+    closed: { first: "Сначала зажги «Маяк»", text: "Рудник виден только при свете маяка. Сначала зажги большой огонь на станции «Маяк»!", to: "/beacon", label: "К «Маяку»" },
+    reading: "Пиксель смотрит по сторонам…",
+    decks: MINE_DECKS,
+  },
+  {
+    id: "port",
+    storageKey: "wdt:port",
+    lang: 4,
+    emoji: "🚀",
+    title: "Станция «Космопорт»",
+    kicker: "Четвёртая станция",
+    note: "Научи компьютер запоминать числа и считать.",
+    part: "Терминал",
+    before: "Сначала почини терминал",
+    prizes: "🔐 Код запуска",
+    prizeColor: "#db2777",
+    repaired: () => "Починен! Часть кода запуска у тебя.",
+    won: () => "🔐 Получена часть кода запуска!",
+    finale: {
+      closed: "Корабль ждёт. Он взлетит, когда соберутся все четыре части кода запуска.",
+      open: "Код запуска собран! Нажми — и отправь шахтёров домой.",
+      done: "Корабль улетел! Нажми, чтобы запустить его снова или увидеть свой диплом.",
+      locked: "Площадка откроется, когда соберутся все четыре части кода!",
+      outro: "🎓 Финал и диплом",
+      win: "Поехали! →",
+    },
+    intro: PORT_INTRO,
+    outro: PORT_OUTRO,
+    language: PORT_LANGUAGE,
+    languageLabel: "Язык космопорта: новые слова",
+    start: "Понятно, к запуску!",
+    map: "На карту космопорта",
+    closed: { first: "Сначала спаси шахтёров", text: "В Космопорт летят вместе с шахтёрами. Сначала пройди станцию «Рудник» до конца!", to: "/mine", label: "К «Руднику»" },
+    reading: "Компьютер считает…",
+    decks: PORT_DECKS,
+  },
+];

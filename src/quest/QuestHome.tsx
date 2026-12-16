@@ -5,7 +5,8 @@ import { BAYS, DIARY, HEART, PROLOGUE, STATION_BAYS } from "./data";
 import { Dialogue } from "./Dialogue";
 import { PixelFigure } from "../components/PixelBuddy";
 import { bayDone, bayOpen, markPrologue, useQuest } from "./progress";
-import { BeaconMap } from "../beacon/BeaconMap";
+import { STATIONS } from "../beacon/data";
+import { StationMap } from "../beacon/StationMap";
 import { CatalogBanner } from "../components/CatalogBanner";
 import { PrizeSlot, SealedFinale, StationCard } from "./StationParts";
 
@@ -119,10 +120,12 @@ export function QuestHome() {
         {bays.slice(3).map(bayCard)}
       </div>
 
-      {/* the second station: commands written as words; the same cards as above */}
-      <section className="mt-10" aria-label="Вторая станция">
-        <BeaconMap closed={!heartDone} onLanguage={() => navigate("/beacon", { state: { lang: true } })} />
-      </section>
+      {/* the next stations: commands written as words; the same cards as above */}
+      {STATIONS.map((s) => (
+        <section key={s.id} className="mt-10" aria-label={s.kicker}>
+          <StationMap station={s} onLanguage={() => navigate(`/${s.id}`, { state: { lang: true } })} />
+        </section>
+      ))}
 
       <div className="mt-8 flex justify-center">
         <button type="button" onClick={() => setPrologue(true)} className="inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-bold text-slate-400 hover:text-violet-600">

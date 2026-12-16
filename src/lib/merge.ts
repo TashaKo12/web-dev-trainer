@@ -102,6 +102,8 @@ export function mergeValue(key: string, a: string, b: string): string {
     case "wdt:keys":
     case "wdt:logic":
     case "wdt:beacon":
+    case "wdt:mine":
+    case "wdt:port":
       return put({ ...obj(y), ...obj(x), intro: !!obj(x).intro || !!obj(y).intro, stars: maxObj(obj(x).stars, obj(y).stars), dates: minDates(obj(x).dates, obj(y).dates) });
     case "wdt:achievements":
       return put({ ids: union(obj(x).ids, obj(y).ids), level: Math.max(num(obj(x).level), num(obj(y).level)) });

@@ -3,10 +3,10 @@ import { PixelFigure } from "../components/PixelBuddy";
 import { useCellSize } from "../quest/Board";
 import { key, type Grid, type State } from "./engine";
 
-// The deck of the lighthouse: dark panels, lamps (dim until lit), batteries, sockets — and Pixel.
+// The map of a level: dark panels, lamps (dim until lit), batteries, sockets, crystals, stones, plates with numbers — and Pixel.
 // Fixed colours: the night sky looks the same in the light and the dark theme.
 
-export function BeaconBoard({ grid, state }: { grid: Grid; state: State }) {
+export function StationBoard({ grid, state }: { grid: Grid; state: State }) {
   const { w, h } = grid;
   const pct = (n: number, of: number) => `${(n / of) * 100}%`;
   const { box, cell } = useCellSize(w, h);
@@ -39,11 +39,23 @@ export function BeaconBoard({ grid, state }: { grid: Grid; state: State }) {
                             ? "bg-[#86efac] shadow-[0_0_18px_#22c55e]"
                             : c === "o"
                               ? "border-2 border-dashed border-[#a5b4fc]/60 bg-[#1e1b4b]"
-                              : "bg-[#1e293b]"
+                              : c === "E"
+                                ? "border-2 border-[#34d399] bg-[#064e3b]"
+                                : c === "T"
+                                  ? "border-2 border-[#38bdf8] bg-[#0c4a6e]"
+                                  : /[1-9]/.test(c)
+                                    ? "border-2 border-[#f59e0b] bg-[#451a03]"
+                                    : "bg-[#1e293b]"
                     }`}
                   >
                     {c === "o" && <span className={lit ? "animate-[quest-bloom_0.6s_ease-out]" : "opacity-35 grayscale"}>💡</span>}
                     {c === "x" && <span className={filled ? "animate-[quest-bloom_0.6s_ease-out]" : ""}>{filled ? "⚡" : "🔌"}</span>}
+                    {state.crystals.includes(k) && <span className="drop-shadow-[0_0_8px_#67e8f9]">💎</span>}
+                    {state.stones.includes(k) && <span>🪨</span>}
+                    {c === "E" && <span>🚪</span>}
+                    {c === "T" && <span>🖥️</span>}
+                    {/* the number stays in the corner: Pixel does not hide it when he stands on the plate */}
+                    {/[1-9]/.test(c) && <span className="absolute left-[12%] top-[8%] z-10 text-[0.85em] font-black leading-none text-[#fde047]">{c}</span>}
                     {battery && c !== "x" && <span className="drop-shadow">🔋</span>}
                   </div>
                 </div>

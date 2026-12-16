@@ -79,7 +79,8 @@ import { QuestBay } from "./quest/QuestBay";
 import { QuestLevel } from "./quest/QuestLevel";
 import { LogicHome, LogicIsland } from "./logic/LogicGame";
 import { KeysHome, KeysLevelPage } from "./keys/KeysGame";
-import { BeaconHome, BeaconLevelPage } from "./beacon/BeaconGame";
+import { StationHome, StationLevelPage } from "./beacon/StationGame";
+import { STATIONS } from "./beacon/data";
 import { StudioEditorPage, StudioHome } from "./studio/StudioPages";
 import { Profile } from "./pages/Profile";
 import { Admin } from "./pages/Admin";
@@ -189,8 +190,10 @@ function App() {
           <Route path="quest" element={<QuestHome />} />
           <Route path="quest/:bay" element={<QuestBay />} />
           <Route path="quest/:bay/:level" element={<QuestLevel />} />
-          <Route path="beacon" element={<BeaconHome />} />
-          <Route path="beacon/:level" element={<BeaconLevelPage />} />
+          {STATIONS.flatMap((s) => [
+            <Route key={s.id} path={s.id} element={<StationHome key={s.id} station={s} />} />,
+            <Route key={`${s.id}-level`} path={`${s.id}/:level`} element={<StationLevelPage key={s.id} station={s} />} />,
+          ])}
 
           {/* «Конструктор игр»: objects, behaviors and events, like a small GDevelop */}
           <Route path="studio" element={<StudioHome />} />

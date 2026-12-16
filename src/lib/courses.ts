@@ -34,7 +34,7 @@ export const isFree = (path: string) => FREE.includes(path.split("/")[1] ?? "");
 /** Which course a page belongs to; null — the page is open to everyone signed in (courses list, progress). */
 export function courseOfPath(path: string): CourseId | null {
   const first = path.split("/")[1] ?? "";
-  if (first === "quest" || first === "beacon") return "quest";
+  if (["quest", "beacon", "mine", "port"].includes(first)) return "quest";
   if (first === "logic") return "logic";
   if (first === "keys") return "keys";
   if (first === "python") return "python";
