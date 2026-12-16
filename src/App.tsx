@@ -55,7 +55,7 @@ const SqlTablesPage = lazy(() => import("./sql/SqlPages").then((m) => ({ default
 const SqlCrudPage = lazy(() => import("./sql/SqlPages").then((m) => ({ default: m.SqlCrudPage })));
 const SqlFinalPage = lazy(() => import("./sql/SqlPages").then((m) => ({ default: m.SqlFinalPage })));
 const Lazy = ({ children }: { children: ReactNode }) => <Suspense fallback={<p className="p-6 text-center text-sm text-slate-400">Загружаю…</p>}>{children}</Suspense>;
-import { PythonForTrainer, PythonIfTrainer, PythonLogicTrainer, PythonStringsTrainer, PythonTypesTrainer, PythonVariablesTrainer, PythonWhileTrainer } from "./trainers/python-topics/PythonTopicPages";
+import { PythonForTrainer, PythonFunctionsTrainer, PythonIfTrainer, PythonListsTrainer, PythonLogicTrainer, PythonStringsTrainer, PythonTypesTrainer, PythonVariablesTrainer, PythonWhileTrainer } from "./trainers/python-topics/PythonTopicPages";
 import {
   CssSizesTrainer,
   CssUnitsTrainer,
@@ -154,6 +154,8 @@ function App() {
           <Route path="python/while" element={<PythonWhileTrainer />} />
           <Route path="python/types" element={<PythonTypesTrainer />} />
           <Route path="python/strings" element={<PythonStringsTrainer />} />
+          <Route path="python/lists" element={<PythonListsTrainer />} />
+          <Route path="python/functions" element={<PythonFunctionsTrainer />} />
           <Route path="css-sizes" element={<CssSizesTrainer />} />
           <Route path="text-decoration" element={<TextDecorationTrainer />} />
           <Route path="font-style" element={<FontStyleTrainer />} />

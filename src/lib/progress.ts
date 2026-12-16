@@ -48,6 +48,8 @@ export type TrainerId =
   | "python-while"
   | "python-types"
   | "python-strings"
+  | "python-lists"
+  | "python-functions"
   | "sql-intro"
   | "sql-lifecycle"
   | "sql-algebra"

@@ -4,6 +4,7 @@ import { flush as flushTime, TIME_KEY } from "./timeTracker";
 import { applyMarksLocally, type Marks } from "./marks";
 import { changedKeys, mergeData } from "./merge";
 import { DRAFTS_KEY, flushDrafts } from "./drafts";
+import { readAccess, writeAccess, type Stage } from "./courses";
 import { applyValues, CLOUD_CODE_KEY, CLOUD_OWNER_KEY, exportData, importData, loadItem, onSave, removeItem, resetDevice, saveItem } from "./storage";
 
 // Progress stored on the server under a short participant code (e.g. K7QM-2XWD),
@@ -109,7 +110,7 @@ export function useAccount() {
     () => accountVersion,
   );
   const code = getCloudCode();
-  return code ? { code, owner: getOwner(), pending: getPending() } : null;
+  return code ? { code, owner: getOwner(), pending: getPending(), ...readAccess() } : null;
 }
 
 /** Saves everything to the server, then forgets the participant on this device. Throws if saving failed, unless forced. */
@@ -174,9 +175,10 @@ async function doSync() {
   setState({ status: "saving", at: state.at });
   try {
     // the account may hold more (another computer): join both copies first, then save the joint one
-    const found = await rpc<{ data: Record<string, string>; approved?: boolean; teacher?: string | null }>("load_progress", { p_code: code });
+    const found = await rpc<{ data: Record<string, string>; approved?: boolean; teacher?: string | null; stage?: number | null; courses?: string[] }>("load_progress", { p_code: code });
     if (getCloudCode() !== code) return; // signed out meanwhile
     setPending(found?.approved, found?.teacher);
+    if (found && writeAccess(found)) accountChanged();
     let ok: boolean | null = false;
     if (found) {
       const cloud = Object.fromEntries(Object.entries(found.data ?? {}).filter(([, v]) => typeof v === "string"));
@@ -233,7 +235,7 @@ export async function restoreFromCloud(input: string) {
   if (code.length !== 8 || [...code].some((c) => !ALPHABET.includes(c))) {
     throw new Error("Код участника состоит из 8 букв и цифр, например K7QM-2XWD.");
   }
-  let found: { data: Record<string, string>; name: string | null; surname3: string | null; approved?: boolean; teacher?: string | null } | null;
+  let found: { data: Record<string, string>; name: string | null; surname3: string | null; approved?: boolean; teacher?: string | null; stage?: number | null; courses?: string[] } | null;
   try {
     found = await rpc("load_progress", { p_code: code });
   } catch (e) {
@@ -245,7 +247,22 @@ export async function restoreFromCloud(input: string) {
   if (found.name && found.surname3) saveItem(CLOUD_OWNER_KEY, JSON.stringify({ name: found.name, surname3: found.surname3 }));
   saveItem(CLOUD_CODE_KEY, code);
   setPending(found.approved, found.teacher);
+  writeAccess(found);
   accountChanged();
+}
+
+/** A student who signed up before the stages tells which stage they study at (once; then only the teacher changes it). */
+export async function chooseStage(stage: Stage) {
+  const code = getCloudCode();
+  if (!code) return;
+  await rpc<boolean>("set_stage", { p_code: code, p_stage: stage });
+  try {
+    localStorage.setItem("cloud-stage", String(stage));
+  } catch {
+    // storage blocked
+  }
+  accountChanged();
+  syncNow(); // the server answers with the stage it keeps
 }
 
 let timer: ReturnType<typeof setTimeout> | undefined;

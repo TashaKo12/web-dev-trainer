@@ -8,6 +8,8 @@ import { AnimatedBackground } from "./AnimatedBackground";
 import { PointsBadge } from "./PointsBadge";
 import { AccountButton } from "./AccountButton";
 import { ApprovalGate, SignInGate } from "./SignInGate";
+import { CourseClosedGate, StageDialog } from "./StageDialog";
+import { courseOfPath } from "../lib/courses";
 import { PixelBuddy } from "./PixelBuddy";
 import { GameToast } from "./GameToast";
 import { formatCode, getAdminSession, useAccount } from "../lib/cloud";
@@ -50,9 +52,12 @@ export function Layout() {
   const locked = !account && !getAdminSession() && pathname !== "/admin";
   // a new account opens the trainers once a teacher approves it
   const waiting = !!account && account.pending !== null && !getAdminSession() && pathname !== "/admin";
+  // a course opens once the teacher opens it to the student (no list yet — the server is not updated: all open)
+  const course = courseOfPath(pathname);
+  const closed = !!account && !waiting && !getAdminSession() && account.courses !== null && course !== null && !account.courses.includes(course);
   useEffect(() => {
-    setTimeTopic(locked || waiting ? null : (trainers.find((t) => t.path === pathname)?.id ?? null));
-  }, [pathname, locked, waiting]);
+    setTimeTopic(locked || waiting || closed ? null : (trainers.find((t) => t.path === pathname)?.id ?? null));
+  }, [pathname, locked, waiting, closed]);
   const quest = pathname.match(/^\/quest\/(\d+)(\/\d+)?$/);
   // a level of the logic or keyboard game: "/logic/2", "/keys/5"
   const game = pathname.match(/^\/(logic|keys|beacon|studio)\/[\w-]+$/);
@@ -118,7 +123,7 @@ export function Layout() {
       </header>
       {/* game levels need room for a big map or the keyboard */}
       <main className={`animate-fade-in relative z-[15] mx-auto px-5 ${level ? "py-4" : "py-6 sm:py-7"} ${pathname.startsWith("/studio/") ? "max-w-none sm:px-4" : quest?.[2] || game ? "max-w-7xl" : "max-w-6xl"}`}>
-        {locked ? <SignInGate /> : waiting ? <ApprovalGate teacher={account!.pending} /> : <Outlet />}
+        {locked ? <SignInGate /> : waiting ? <ApprovalGate teacher={account!.pending} /> : closed ? <CourseClosedGate course={course!} open={account!.courses ?? []} /> : <Outlet />}
       </main>
       <footer hidden={level} className="mx-auto max-w-6xl px-5 py-10 text-center text-sm text-slate-400 dark:text-slate-600">
         <p>Сделано для тех, кто делает первые шаги в программировании</p>
@@ -130,8 +135,9 @@ export function Layout() {
           </p>
         ) : null}
       </footer>
-      {!locked && trainers.some((t) => t.path === pathname) && <PixelBuddy key={pathname} />}
+      {!locked && !closed && trainers.some((t) => t.path === pathname) && <PixelBuddy key={pathname} />}
       <TeacherRequestDialog />
+      <StageDialog />
       {account && <GameToast />}
     </div>
   );

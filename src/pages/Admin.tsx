@@ -8,6 +8,7 @@ import { markKey, withMarks, type Marks } from "../lib/marks";
 import { describeTask, MISTAKES_KEY } from "../lib/mistakes";
 import { trainers } from "../trainers/registry";
 import { FIELD_LABELS, type RequestField, type Teacher, type TeacherRequest } from "../lib/teachers";
+import { courseTitle, coursesOfStage, isStage, STAGES, type CourseId, type Stage } from "../lib/courses";
 
 // Author-only page: progress of every participant. The data comes from the server only for the admin code.
 
@@ -33,6 +34,10 @@ type Row = {
   requests?: TeacherRequest[];
   /** false — a new account waits for a teacher's approval (missing until the server is updated) */
   approved?: boolean;
+  /** the stage the student studies at; null — not told yet (both missing until the server is updated) */
+  stage?: number | null;
+  /** the courses the teacher opened to the student */
+  courses?: string[];
 };
 type Overview = { admin: string; admin_id?: string; teachers?: Teacher[]; participants: Row[]; resets?: Record<string, string> };
 
@@ -113,7 +118,91 @@ type Actions = {
   deleteRequest: (id: string) => Promise<void>;
   /** Approves a new account: the trainers open for the student. */
   approve: (code: string) => Promise<void>;
+  /** Sets the student's stage and the courses open to them. */
+  setAccess: (code: string, stage: Stage | null, courses: CourseId[]) => Promise<void>;
 };
+
+const stageOf = (row: Row): Stage | null => (isStage(row.stage) ? row.stage : null);
+
+/** Stage and open courses of one student. */
+function Access({ p, actions }: { p: Participant; actions: Actions }) {
+  const savedStage = stageOf(p.row);
+  const saved = (p.row.courses ?? []) as CourseId[];
+  const [stage, setStage] = useState<Stage | null>(savedStage);
+  const [courses, setCourses] = useState<CourseId[]>(saved);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  if (p.row.courses === undefined) {
+    return <p className="rounded-2xl bg-slate-50 p-3 text-xs text-slate-500">Чтобы открывать ученикам курсы, обнови базу: supabase/update-2026-12-16-courses.sql.</p>;
+  }
+  const changed = stage !== savedStage || [...courses].sort().join() !== [...saved].sort().join();
+  const toggle = (id: CourseId) => setCourses((c) => (c.includes(id) ? c.filter((x) => x !== id) : [...c, id]));
+  async function save() {
+    setBusy(true);
+    setError(null);
+    try {
+      await actions.setAccess(p.row.code, stage, courses);
+    } catch (e) {
+      setError(e instanceof Error && /[а-я]/i.test(e.message) ? e.message : "Не получилось сохранить. Проверь интернет и попробуй ещё раз.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div className="rounded-2xl border-2 border-indigo-100 p-3">
+      <p className="mb-2 font-extrabold text-slate-800">Ступень и курсы</p>
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        <span className="text-xs font-bold text-slate-500">Ступень:</span>
+        {STAGES.map(({ stage: s }) => (
+          <button
+            key={s}
+            type="button"
+            onClick={() => setStage(s)}
+            aria-pressed={stage === s}
+            className={`rounded-full px-3 py-1 text-xs font-bold ${stage === s ? "bg-[#4d16c9] text-white" : "border-2 border-slate-200 text-slate-600"}`}
+          >
+            {s} ступень
+          </button>
+        ))}
+        {stage === null && <span className="text-xs text-slate-400">ученик ещё не выбрал</span>}
+      </div>
+      <div className="grid gap-3 sm:grid-cols-3">
+        {STAGES.map(({ stage: s }) => (
+          <div key={s} className={`rounded-xl p-2 ${stage === s ? "bg-indigo-50" : "bg-slate-50"}`}>
+            <p className="mb-1 flex items-center justify-between gap-2 text-xs font-bold uppercase tracking-wide text-slate-400">
+              {s} ступень
+              <button
+                type="button"
+                onClick={() => setCourses((c) => [...new Set([...c, ...coursesOfStage(s).map((x) => x.id)])])}
+                className="rounded-full px-2 py-0.5 text-[0.6875rem] font-bold normal-case tracking-normal text-indigo-600 hover:bg-white"
+              >
+                открыть все
+              </button>
+            </p>
+            {coursesOfStage(s).map((c) => (
+              <label key={c.id} className="flex cursor-pointer items-center gap-2 py-0.5 text-sm text-slate-700">
+                <input type="checkbox" checked={courses.includes(c.id)} onChange={() => toggle(c.id)} className="h-4 w-4 accent-[#4d16c9]" />
+                {c.title}
+              </label>
+            ))}
+          </div>
+        ))}
+      </div>
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <button type="button" disabled={!changed || busy} onClick={save} className={BTN_MAIN}>
+          {busy ? "Сохраняю…" : "Сохранить"}
+        </button>
+        {courses.length > 0 && (
+          <button type="button" onClick={() => setCourses([])} className={BTN_SECOND}>
+            Закрыть все курсы
+          </button>
+        )}
+        {!changed && <span className="text-xs text-slate-400">{saved.length ? `Открыто: ${saved.map(courseTitle).join(", ")}` : "Все курсы закрыты"}</span>}
+        {error && <span className="text-sm font-bold text-rose-600">{error}</span>}
+      </div>
+    </div>
+  );
+}
 
 const FIELD =
   "rounded-xl border-2 border-slate-200 bg-white px-3 py-1.5 text-sm text-slate-800 outline-none focus:border-indigo-300";
@@ -403,6 +492,7 @@ function ParticipantDetail({ p, actions }: { p: Participant; actions: Actions })
       </div>
 
       <Manage key={`${p.row.name}-${p.row.surname3}`} p={p} actions={actions} />
+      <Access key={`${p.row.stage}-${(p.row.courses ?? []).join()}`} p={p} actions={actions} />
       <Requests p={p} actions={actions} />
 
       <div>
@@ -629,11 +719,12 @@ function Waiting({ people, adminId, actions }: { people: Participant[]; adminId?
   const [error, setError] = useState<string | null>(null);
   if (!people.length) return null;
   const sorted = [...people].sort((a, b) => Number(b.row.teacher_id === adminId) - Number(a.row.teacher_id === adminId) || a.row.created_at.localeCompare(b.row.created_at));
-  async function approve(code: string) {
+  async function approve(code: string, open?: Stage) {
     setBusy(code);
     setError(null);
     try {
       await actions.approve(code);
+      if (open) await actions.setAccess(code, open, coursesOfStage(open).map((c) => c.id));
     } catch {
       setError("Не получилось подтвердить. Проверь интернет и попробуй ещё раз.");
     } finally {
@@ -646,7 +737,7 @@ function Waiting({ people, adminId, actions }: { people: Participant[]; adminId?
         <UserCheck className="h-5 w-5 text-amber-500" strokeWidth={2} />
         Ждут подтверждения ({people.length})
       </h2>
-      <p className="mb-4 text-sm text-slate-500">Новые ученики. Тренажёры откроются им, когда ты подтвердишь регистрацию. «Отклонить» удаляет аккаунт.</p>
+      <p className="mb-4 text-sm text-slate-500">Новые ученики. Тренажёры откроются им, когда ты подтвердишь регистрацию и откроешь курсы. «Отклонить» удаляет аккаунт.</p>
       <div className="space-y-2">
         {sorted.map((p) => (
           <div key={p.row.code} className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl border-2 border-slate-200 bg-white p-3 text-sm">
@@ -657,8 +748,21 @@ function Waiting({ people, adminId, actions }: { people: Participant[]; adminId?
             ) : (
               p.teacher && <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-bold text-slate-600">педагог: {p.teacher}</span>
             )}
+            {stageOf(p.row) && <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-xs font-bold text-indigo-700">{stageOf(p.row)} ступень</span>}
             <span className="text-xs text-slate-400">{formatDate(p.row.created_at)}</span>
-            <span className="ml-auto flex items-center gap-2">
+            <span className="ml-auto flex flex-wrap items-center gap-2">
+              {stageOf(p.row) && p.row.courses !== undefined && (
+                <button
+                  type="button"
+                  disabled={busy === p.row.code}
+                  onClick={() => approve(p.row.code, stageOf(p.row)!)}
+                  title={coursesOfStage(stageOf(p.row)!).map((c) => c.title).join(", ")}
+                  className="inline-flex items-center gap-1 rounded-full bg-[#4d16c9] px-3 py-1 text-xs font-bold text-white hover:bg-[#4514b5] disabled:opacity-50"
+                >
+                  <Check className="h-3.5 w-3.5" strokeWidth={2.5} />
+                  {busy === p.row.code ? "…" : `Подтвердить и открыть ${stageOf(p.row)} ступень`}
+                </button>
+              )}
               <button
                 type="button"
                 disabled={busy === p.row.code}
@@ -862,6 +966,8 @@ function Dashboard({ data, onRefresh, busy, actions }: { data: Overview; onRefre
                 >
                   <span className="min-w-[9rem] font-extrabold text-slate-800">{p.label}</span>
                   <span className="font-mono text-xs text-slate-400">{fmtCode(p.row.code)}</span>
+                  {stageOf(p.row) && <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-xs font-bold text-indigo-700">{stageOf(p.row)} ст.</span>}
+                  {p.row.courses !== undefined && !p.row.courses.length && <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-bold text-slate-500">курсы закрыты</span>}
                   {scope === "all" && p.teacher && <span className="rounded-full bg-amber-50 px-2 py-0.5 text-xs font-bold text-amber-700">{p.teacher}</span>}
                   {p.row.requests?.some((r) => !r.answered_at) && <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-800">ждёт ответа</span>}
                   {p.row.requests?.some((r) => r.answered_at) && <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-bold text-emerald-700">есть ответ</span>}
@@ -963,6 +1069,17 @@ export function Admin() {
               throw e;
             }
             if (ok === null) throw new Error("empty");
+            await load(code);
+          },
+          setAccess: async (target, stage, courses) => {
+            let ok: boolean | null;
+            try {
+              ok = await rpc<boolean>("admin_set_access", { p_admin: code, p_code: target, p_stage: stage, p_courses: courses });
+            } catch (e) {
+              if (e instanceof Error && / 404$/.test(e.message)) throw new Error("Сначала обнови базу: supabase/update-2026-12-16-courses.sql.");
+              throw e;
+            }
+            if (!ok) throw new Error("Такого аккаунта уже нет.");
             await load(code);
           },
           remove: async (target) => {

@@ -1,5 +1,5 @@
 import type { LucideIcon } from "lucide-react";
-import { Binary, Combine, Database, History, ListChecks, Network, Server, Sigma, Table2, Trophy } from "lucide-react";
+import { Binary, Combine, Database, History, ListChecks, ListOrdered, Network, Server, Sigma, Table2, Trophy } from "lucide-react";
 import {
   HTML_MISSIONS } from "../missions/html";
 import {
@@ -594,6 +594,28 @@ export const trainers: TrainerMeta[] = [
     gradient: "from-fuchsia-500 to-violet-500",
     section: "python",
     missions: { storageKey: "wdt:missions:python-strings", count: 5 },
+  },
+  {
+    id: "python-lists",
+    path: "/python/lists",
+    icon: ListOrdered,
+    title: "Списки",
+    summary: "Много значений в одной переменной: индексы, append, pop, перебор в for, sum, sorted и split.",
+    taskCount: 10,
+    gradient: "from-sky-500 to-indigo-500",
+    section: "python",
+    missions: { storageKey: "wdt:missions:python-lists", count: 5 },
+  },
+  {
+    id: "python-functions",
+    path: "/python/functions",
+    icon: Braces,
+    title: "Функции",
+    summary: "Свои команды через def: параметры, return, значения по умолчанию и свои переменные.",
+    taskCount: 10,
+    gradient: "from-amber-500 to-rose-500",
+    section: "python",
+    missions: { storageKey: "wdt:missions:python-functions", count: 5 },
   },
   {
     id: "sql-intro",

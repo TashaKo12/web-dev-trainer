@@ -114,6 +114,8 @@ export function resetDevice() {
     }
     keys.forEach((k) => localStorage.removeItem(k));
     localStorage.removeItem("cloud-pending"); // the account waiting for approval goes with it
+    localStorage.removeItem("cloud-courses"); // and the courses the teacher opened to it
+    localStorage.removeItem("cloud-stage");
   } catch {
     // nothing stored
   }

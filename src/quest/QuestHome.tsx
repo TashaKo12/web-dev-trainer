@@ -19,7 +19,6 @@ export function QuestBanner() {
         <PixelFigure />
       </span>
       <span className="relative min-w-0 flex-1">
-        <span className="quest-banner-tag">Новое · для 7–9 лет</span>
         <span className="block text-xl font-extrabold sm:text-2xl">Тайна станции</span>
         <span className="mt-1 block text-sm text-violet-100">Собирай программу из блоков и веди Пикселя по станции.</span>
       </span>
@@ -113,7 +112,7 @@ export function QuestHome() {
     <div>
       <CatalogBanner image="quest"
         icon="🛰️"
-        kicker="Программирование (1 ступень) · 7–9 лет"
+        kicker="Программирование (1 ступень)"
         title="Тайна станции"
         note="Помоги Пикселю починить станцию, собрать шесть Ключей-Кристаллов и узнать, что спрятала Создательница."
       />
