@@ -42,6 +42,8 @@ import { TransitionsTrainer } from "./trainers/transitions/TransitionsTrainer";
 import { DomAccessTrainer } from "./trainers/dom-access/DomAccessTrainer";
 import { JsFunctionsTrainer } from "./trainers/js-functions/JsFunctionsTrainer";
 import { PythonHome } from "./pages/PythonHome";
+import { JsHome } from "./pages/JsHome";
+import { COURSE_TOPICS } from "./course/topics";
 import { PythonPrintTrainer } from "./trainers/python-print/PythonPrintTrainer";
 import { PythonInputTrainer } from "./trainers/python-input/PythonInputTrainer";
 const SqlHome = lazy(() => import("./sql/SqlHome").then((m) => ({ default: m.SqlHome })));
@@ -170,6 +172,12 @@ function App() {
           <Route path="multi-page" element={<MultiPageTrainer />} />
           <Route path="hover-picture" element={<HoverPictureTrainer />} />
           <Route path="page-parts" element={<PagePartsTrainer />} />
+
+          {/* topics written as data (src/course): loaded when opened */}
+          {COURSE_TOPICS.map(([path, Topic]) => (
+            <Route key={path} path={path} element={<Lazy><Topic /></Lazy>} />
+          ))}
+          <Route path="js" element={<JsHome />} />
 
           {/* «0 ступень»: open without an account */}
           <Route path="hello" element={<PixelStory />} />

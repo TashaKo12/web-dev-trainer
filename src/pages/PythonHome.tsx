@@ -1,16 +1,8 @@
-import { Link } from "react-router-dom";
-import { CircleCheck, FileCode } from "lucide-react";
-import { trainers } from "../trainers/registry";
-import { getAllProgress } from "../lib/progress";
+import { FileCode } from "lucide-react";
 import { CatalogBanner } from "../components/CatalogBanner";
-
-const CARD =
-  "relative overflow-hidden rounded-xl border border-[#e6e7ee] bg-white p-6 shadow-sm dark:border-slate-800";
+import { TopicGroups } from "../components/TopicGrid";
 
 export function PythonHome() {
-  const progress = getAllProgress();
-  const topics = trainers.filter((t) => t.section === "python");
-
   return (
     <div>
       <div className="mb-8">
@@ -22,34 +14,15 @@ export function PythonHome() {
           note="Учимся писать настоящие программы. В каждой теме — игра с живым терминалом, где сразу видно, что напечатает твой код, а потом практика с заданиями."
         />
       </div>
-
-      <div className="grid gap-5 sm:grid-cols-2">
-        {topics.map((t) => {
-          const p = progress[t.id];
-          const Icon = t.icon;
-          return (
-            <Link key={t.id} to={t.path} className={`group ${CARD} transition hover:-translate-y-1 hover:shadow-[0_16px_40px_rgb(0,0,0,0.1)]`}>
-              <div className={`absolute -right-8 -top-8 h-28 w-28 rounded-full bg-gradient-to-br ${t.gradient} opacity-15 blur-xl`} />
-              <div className={`mb-3 flex h-11 w-11 items-center justify-center rounded-xl bg-gradient-to-br ${t.gradient}`}>
-                <Icon className="h-5 w-5 text-white" strokeWidth={1.75} />
-              </div>
-              <h3 className="mb-1.5 text-lg font-extrabold text-slate-800">{t.title}</h3>
-              <p className="mb-4 text-sm text-slate-500">{t.summary}</p>
-              <div className="flex items-center justify-between text-sm font-bold">
-                <span className={`bg-gradient-to-r ${t.gradient} bg-clip-text text-transparent`}>Начать →</span>
-                {p ? (
-                  <span className="flex items-center gap-1 text-slate-400">
-                    {p.score}/{p.total}
-                    <CircleCheck className="h-3.5 w-3.5" strokeWidth={2} />
-                  </span>
-                ) : (
-                  <span className="text-slate-300">не пройдено</span>
-                )}
-              </div>
-            </Link>
-          );
-        })}
-      </div>
+      <TopicGroups
+        groups={[
+          { title: "Первые программы", note: "Вывод, ввод, переменные и типы.", ids: ["python-print", "python-input", "python-variables", "python-types"] },
+          { title: "Условия и циклы", note: "Программа выбирает и повторяет.", ids: ["python-if", "python-logic", "python-for", "python-while"] },
+          { title: "Строки, списки, словари", note: "Как хранить много данных и работать с ними.", ids: ["python-strings", "python-string-methods", "python-lists", "python-list-methods", "python-dicts"] },
+          { title: "Функции", note: "Свои команды.", ids: ["python-functions"] },
+          { title: "Библиотеки", note: "Готовые команды от других программистов: встроенные и те, что нужно установить.", ids: ["python-modules", "python-packages"] },
+        ]}
+      />
     </div>
   );
 }

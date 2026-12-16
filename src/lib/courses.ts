@@ -1,9 +1,9 @@
 import { trainers } from "../trainers/registry";
 
 // Stages (years of study) and the courses a teacher opens to a student.
-// The same ids live in the database (supabase/update-2026-12-16-courses.sql, course_ids) and on the course page.
+// The same ids live in the database (course_ids in the newest supabase/update-*.sql that has it) and on the course page.
 
-export type CourseId = "quest" | "logic" | "keys" | "web1" | "web2" | "python" | "sql";
+export type CourseId = "quest" | "logic" | "keys" | "web1" | "web2" | "python" | "js" | "sql";
 export type Stage = 1 | 2 | 3;
 
 export const COURSES: { id: CourseId; title: string; stage: Stage }[] = [
@@ -13,12 +13,13 @@ export const COURSES: { id: CourseId; title: string; stage: Stage }[] = [
   { id: "web1", title: "Веб-разработка, 1 курс", stage: 2 },
   { id: "web2", title: "Веб-разработка, 2 курс", stage: 2 },
   { id: "python", title: "Python", stage: 2 },
+  { id: "js", title: "JavaScript: синтаксис", stage: 2 },
   { id: "sql", title: "Программирование на SQL", stage: 3 },
 ];
 
 export const STAGES: { stage: Stage; label: string; note: string }[] = [
   { stage: 1, label: "Тайна станции, Остров загадок, Клавиатура Пикселя", note: "игры с роботом Пикселем" },
-  { stage: 2, label: "Веб-разработка (1 и 2 курс), Python", note: "настоящие языки: HTML, CSS, JavaScript, Python" },
+  { stage: 2, label: "Веб-разработка (1 и 2 курс), Python, JavaScript", note: "настоящие языки: HTML, CSS, JavaScript, Python" },
   { stage: 3, label: "Программирование на SQL", note: "8–11 классы и СПО: базы данных и SQL" },
 ];
 
@@ -37,6 +38,7 @@ export function courseOfPath(path: string): CourseId | null {
   if (first === "logic") return "logic";
   if (first === "keys") return "keys";
   if (first === "python") return "python";
+  if (first === "js") return "js";
   if (first === "sql") return "sql";
   const t = trainers.find((x) => x.path === path);
   if (t && (t.section === "html" || t.section === "css" || t.section === "js")) return t.course === 2 ? "web2" : "web1";

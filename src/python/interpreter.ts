@@ -4,6 +4,8 @@
 // strings: indexes s[0], slices s[1:4], methods (upper, replace, find, split, join…) and f-strings;
 // lists [1, 2, 3] with indexes, slices, item assignment and methods (append, pop, sort…), sum/sorted/list;
 // functions: def with parameters, default values, keyword arguments, return and local variables —
+// dictionaries and tuples; import of a few standard modules (math, random, datetime, statistics, time) and
+// of packages the student has "installed" in the lesson (emoji, num2words, requests) —
 // with real Python error messages and hints in Russian.
 
 export type PyValue =
@@ -18,6 +20,14 @@ export type PyValue =
   | { t: "type"; name: string }
   /** a list: changed in place, shared by every variable that holds it */
   | { t: "list"; items: PyValue[] }
+  | { t: "tuple"; items: PyValue[] }
+  /** a dictionary: the keys of the Map are hashes, so 1 and 1.0 are the same key */
+  | { t: "dict"; map: Map<string, [PyValue, PyValue]> }
+  | { t: "module"; name: string; attrs: Record<string, PyValue> }
+  /** a function of a module; a class such as date is also called and has functions of its own */
+  | { t: "native"; name: string; fn: (args: PyValue[], kw: { name: string; v: PyValue }[], line: number) => PyValue; attrs?: Record<string, PyValue> }
+  /** an object of a module: a date, an answer of a server */
+  | { t: "obj"; cls: string; text: string; attrs: Record<string, PyValue>; n: number }
   /** a function made with def */
   | { t: "func"; name: string; params: { name: string; def: PyValue | null }[]; body: Stmt[]; locals: Set<string> };
 
@@ -81,6 +91,10 @@ type Expr =
   | { k: "slice"; obj: Expr; a: Expr | null; b: Expr | null; c: Expr | null }
   | { k: "method"; obj: Expr; name: string; args: Expr[]; kw: { name: string; e: Expr }[] }
   | { k: "list"; items: Expr[] }
+  | { k: "dict"; items: [Expr, Expr][] }
+  | { k: "tuple"; items: Expr[] }
+  /** math.pi — without brackets after the name */
+  | { k: "attr"; obj: Expr; name: string }
   /** *a inside a call: print(*words) */
   | { k: "star"; e: Expr }
   | { k: "fstr"; parts: (string | { e: Expr; spec: string })[] };
@@ -94,13 +108,18 @@ type Simple =
   | { k: "pass" }
   /** a[0] = x (and a[0] += x): lists change, strings end with Python's TypeError */
   | { k: "setitem"; obj: Expr; idx: Expr; op: string | null; e: Expr }
+  /** a, b = b, a */
+  | { k: "unpack"; ids: string[]; e: Expr }
+  | { k: "del"; obj: Expr; idx: Expr }
+  | { k: "import"; items: { module: string; as: string }[] }
+  | { k: "from"; module: string; names: { name: string; as: string }[] | "*" }
   | { k: "return"; e: Expr | null };
 
 type Stmt =
   | (Simple & { line: number })
   | { k: "if"; branches: { cond: Expr; body: Stmt[]; line: number }[]; orelse: Stmt[] | null; line: number }
   | { k: "while"; cond: Expr; body: Stmt[]; line: number }
-  | { k: "for"; id: string; iter: Expr; body: Stmt[]; line: number }
+  | { k: "for"; ids: string[]; iter: Expr; body: Stmt[]; line: number }
   | { k: "def"; name: string; params: { name: string; def: Expr | null }[]; body: Stmt[]; line: number };
 
 const MAX_OUTPUT = 20000;
@@ -113,8 +132,8 @@ const MAX_LIST = 100000;
 const NAME_START = /[A-Za-z_Ѐ-ӿ]/;
 const NAME_CHAR = /[A-Za-z0-9_Ѐ-ӿ]/;
 const ODD_QUOTES = new Set(["“", "”", "‘", "’", "«", "»", "„"]);
-const BUILTINS = new Set(["print", "input", "str", "int", "float", "bool", "type", "round", "len", "range", "abs", "min", "max", "sum", "sorted", "list"]);
-const KEYWORDS = new Set(["if", "elif", "else", "while", "for", "in", "break", "continue", "pass", "and", "or", "not", "def", "return", "import", "class", "True", "False", "None", "is"]);
+const BUILTINS = new Set(["print", "input", "str", "int", "float", "bool", "type", "round", "len", "range", "abs", "min", "max", "sum", "sorted", "list", "dict", "tuple", "enumerate", "zip"]);
+const KEYWORDS = new Set(["if", "elif", "else", "while", "for", "in", "break", "continue", "pass", "and", "or", "not", "def", "return", "import", "from", "del", "class", "True", "False", "None", "is"]);
 
 function tokenize(line: string, lineNo: number): Tok[] {
   const toks: Tok[] = [];
@@ -184,7 +203,7 @@ function tokenize(line: string, lineNo: number): Tok[] {
       i += 2;
       continue;
     }
-    if ("+-*/%(),=<>:[].".includes(ch)) {
+    if ("+-*/%(),=<>:[].{}".includes(ch)) {
       toks.push({ k: "op", v: ch });
       i++;
       continue;
@@ -243,9 +262,9 @@ class Parser {
   }
 
   /** Parses "if x > 0:" / "while ...:" / "for i in ...:" / "else:" up to and including the colon. */
-  parseHeader(): { kw: string; cond?: Expr; id?: string; iter?: Expr; params?: { name: string; def: Expr | null }[] } {
+  parseHeader(): { kw: string; cond?: Expr; ids?: string[]; id?: string; iter?: Expr; params?: { name: string; def: Expr | null }[] } {
     const kw = (this.next() as { v: string }).v;
-    let result: { kw: string; cond?: Expr; id?: string; iter?: Expr; params?: { name: string; def: Expr | null }[] } = { kw };
+    let result: { kw: string; cond?: Expr; ids?: string[]; id?: string; iter?: Expr; params?: { name: string; def: Expr | null }[] } = { kw };
     if (kw === "if" || kw === "elif" || kw === "while") {
       if (this.isOp(":") || this.atEnd()) this.fail();
       result.cond = this.parseExpr();
@@ -253,9 +272,17 @@ class Parser {
       const v = this.peek();
       if (v.k !== "name" || KEYWORDS.has(v.v)) this.fail();
       this.next();
+      const ids = [v.v];
+      while (this.isOp(",")) {
+        this.next();
+        const more = this.peek();
+        if (more.k !== "name" || KEYWORDS.has(more.v)) this.fail();
+        ids.push(more.v);
+        this.next();
+      }
       if (!this.isWord("in")) this.fail("invalid syntax. Did you mean 'in'?");
       this.next();
-      result = { kw, id: v.v, iter: this.parseExpr() };
+      result = { kw, ids, iter: this.parseExprList() };
     } else if (kw === "def") {
       // def name(a, b=2):
       const v = this.peek();
@@ -296,7 +323,7 @@ class Parser {
       if (!inFunc) this.fail("'return' outside function");
       this.next();
       if (this.atEnd()) return { k: "return", e: null };
-      const e = this.parseExpr();
+      const e = this.parseExprList();
       this.expectEnd();
       return { k: "return", e };
     }
@@ -316,10 +343,37 @@ class Parser {
       if (["True", "False", "None"].includes(first.v)) this.fail(`cannot assign to ${first.v}`);
       if (KEYWORDS.has(first.v)) this.fail();
       this.pos += 2;
-      const e = this.parseExpr();
+      const e = this.parseExprList();
       this.expectEnd();
       return { k: "assign", id: first.v, e };
     }
+    if (first.k === "name" && !KEYWORDS.has(first.v) && this.isOp(",", 1)) {
+      // a, b = 1, 2 — names up to the = sign
+      let n = 0;
+      const ids: string[] = [];
+      for (;;) {
+        const t = this.peek(n);
+        if (t.k !== "name" || KEYWORDS.has(t.v)) break;
+        ids.push(t.v);
+        n++;
+        if (!this.isOp(",", n)) break;
+        n++;
+      }
+      if (this.isOp("=", n)) {
+        this.pos += n + 1;
+        const e = this.parseExprList();
+        this.expectEnd();
+        return { k: "unpack", ids, e };
+      }
+    }
+    if (first.k === "name" && first.v === "del") {
+      this.next();
+      const e = this.parseExpr();
+      this.expectEnd();
+      if (e.k !== "index") this.fail("cannot delete expression");
+      return { k: "del", obj: e.obj, idx: e.idx };
+    }
+    if (first.k === "name" && (first.v === "import" || first.v === "from")) return this.parseImport();
     if (first.k === "name" && second.k === "op" && ["+=", "-=", "*=", "/=", "//=", "%="].includes(second.v)) {
       if (KEYWORDS.has(first.v)) this.fail();
       this.pos += 2;
@@ -340,6 +394,57 @@ class Parser {
     }
     this.expectEnd();
     return { k: "expr", e };
+  }
+
+  private parseName(): string {
+    const t = this.peek();
+    if (t.k !== "name" || KEYWORDS.has(t.v)) this.fail();
+    this.next();
+    return t.v;
+  }
+
+  /** import math · import random as r · from math import sqrt, pi · from math import * */
+  private parseImport(): Simple {
+    const from = this.isWord("from");
+    this.next();
+    const named = () => {
+      const name = this.parseName();
+      if (!this.isWord("as")) return { name, as: name };
+      this.next();
+      return { name, as: this.parseName() };
+    };
+    const list = () => {
+      const out = [named()];
+      while (this.isOp(",")) {
+        this.next();
+        out.push(named());
+      }
+      this.expectEnd();
+      return out;
+    };
+    if (!from) return { k: "import", items: list().map((x) => ({ module: x.name, as: x.as })) };
+    const module = this.parseName();
+    if (!this.isWord("import")) this.fail();
+    this.next();
+    if (this.isOp("*")) {
+      this.next();
+      this.expectEnd();
+      return { k: "from", module, names: "*" };
+    }
+    return { k: "from", module, names: list() };
+  }
+
+  /** One value, or several with commas between them — a tuple. */
+  parseExprList(): Expr {
+    const first = this.parseExpr();
+    if (!this.isOp(",")) return first;
+    const items = [first];
+    while (this.isOp(",")) {
+      this.next();
+      if (this.atEnd() || this.isOp(")") || this.isOp(":")) break;
+      items.push(this.parseExpr());
+    }
+    return { k: "tuple", items };
   }
 
   expectEnd() {
@@ -456,7 +561,10 @@ class Parser {
         const name = this.peek();
         if (name.k !== "name") this.fail();
         this.next();
-        if (!this.isOp("(")) this.fail(`'${name.v}' без скобок: методы вызываются со скобками, например .${name.v}()`);
+        if (!this.isOp("(")) {
+          e = { k: "attr", obj: e, name: name.v };
+          continue;
+        }
         this.next();
         const call = this.parseCall({ k: "name", id: name.v }) as Extract<Expr, { k: "call" }>;
         e = { k: "method", obj: e, name: name.v, args: call.args, kw: call.kw };
@@ -567,10 +675,27 @@ class Parser {
       this.next();
       return { k: "list", items };
     }
+    if (t.k === "op" && t.v === "{") {
+      // {"name": "Оля", "age": 9}
+      this.next();
+      const items: [Expr, Expr][] = [];
+      while (!this.isOp("}")) {
+        if (this.atEnd()) this.fail("'{' was never closed");
+        const key = this.parseExpr();
+        if (!this.isOp(":")) this.fail(this.atEnd() ? "'{' was never closed" : "':' expected after dictionary key");
+        this.next();
+        if (this.isOp(",") || this.isOp("}")) this.fail("expression expected after dictionary key and ':'");
+        items.push([key, this.parseExpr()]);
+        if (this.isOp(",")) this.next();
+        else if (!this.isOp("}")) this.fail(this.atEnd() ? "'{' was never closed" : "invalid syntax. Perhaps you forgot a comma?");
+      }
+      this.next();
+      return { k: "dict", items };
+    }
     if (t.k === "op" && t.v === "(") {
       this.next();
-      if (this.isOp(")")) this.fail();
-      const e = this.parseExpr();
+      if (this.isOp(")")) return this.next(), { k: "tuple", items: [] };
+      const e = this.parseExprList();
       if (this.peek().k === "eof") this.fail("'(' was never closed");
       if (!this.isOp(")")) this.fail();
       this.next();
@@ -616,7 +741,7 @@ function parseFString(text: string, line: number): (string | { e: Expr; spec: st
       }
       if (c === '"' || c === "'") quote = c;
       else if (c === "(" || c === "[") depth++;
-      else if (c === ")" || c === "]") depth--;
+      else if (c === ")" || c === "]") depth--; // a {…} inside an f-string is not supported
       else if (c === ":" && depth === 0 && colon < 0) colon = j;
       else if (c === "}" && depth === 0) break;
     }
@@ -696,7 +821,14 @@ function typeName(v: PyValue): string {
     case "type":
       return "type";
     case "list":
-      return "list";
+    case "tuple":
+    case "dict":
+    case "module":
+      return v.t;
+    case "native":
+      return v.attrs ? "type" : "builtin_function_or_method";
+    case "obj":
+      return v.cls;
     case "func":
       return "function";
   }
@@ -739,18 +871,55 @@ function toStr(v: PyValue, line: number): string {
     case "type":
       return `<class '${v.name}'>`;
     case "list":
-      return listStr(v, line, new Set());
+    case "tuple":
+    case "dict":
+      return boxStr(v, line, new Set());
+    case "module":
+      return `<module '${v.name}'>`;
+    case "native":
+      return v.attrs ? `<class '${v.name}'>` : `<built-in function ${v.name}>`;
+    case "obj":
+      return v.text;
     case "func":
       return `<function ${v.name}>`;
   }
 }
 
-function listStr(v: Extract<PyValue, { t: "list" }>, line: number, seen: Set<PyValue>): string {
-  if (seen.has(v)) return "[...]";
+type Box = Extract<PyValue, { t: "list" | "tuple" | "dict" }>;
+
+function boxStr(v: Box, line: number, seen: Set<PyValue>): string {
+  if (seen.has(v)) return v.t === "dict" ? "{...}" : "[...]";
   seen.add(v);
-  const out = "[" + v.items.map((x) => (x.t === "list" ? listStr(x, line, seen) : repr(x, line))).join(", ") + "]";
+  const one = (x: PyValue) => (x.t === "list" || x.t === "tuple" || x.t === "dict" ? boxStr(x, line, seen) : repr(x, line));
+  const out =
+    v.t === "dict"
+      ? "{" + [...v.map.values()].map(([k, x]) => `${one(k)}: ${one(x)}`).join(", ") + "}"
+      : v.t === "list"
+        ? "[" + v.items.map(one).join(", ") + "]"
+        : "(" + v.items.map(one).join(", ") + (v.items.length === 1 ? ",)" : ")");
   seen.delete(v);
   return out;
+}
+
+/** The place of a key in a dictionary. Lists and dictionaries cannot be keys. */
+function hashOf(v: PyValue, line: number): string {
+  if (isIntLike(v)) return "n" + toBig(v);
+  if (v.t === "float") return Number.isInteger(v.v) ? "n" + BigInt(v.v) : "f" + v.v;
+  if (v.t === "str") return "s" + v.v;
+  if (v.t === "tuple") return "t" + v.items.map((x) => hashOf(x, line).replace(/[|\\]/g, "\\$&")).join("|");
+  if (v.t === "list" || v.t === "dict") throw new PyError("TypeError", `unhashable type: '${v.t}'`, line);
+  return v.t + ("name" in v ? v.name : "");
+}
+const newDict = (pairs: [PyValue, PyValue][], line: number): Extract<PyValue, { t: "dict" }> => {
+  const map = new Map<string, [PyValue, PyValue]>();
+  for (const [k, v] of pairs) dictSet(map, k, v, line);
+  return { t: "dict", map };
+};
+function dictSet(map: Map<string, [PyValue, PyValue]>, k: PyValue, v: PyValue, line: number) {
+  const h = hashOf(k, line);
+  // an old key keeps its place and its first spelling
+  map.set(h, [map.get(h)?.[0] ?? k, v]);
+  checkSize(map.size, line);
 }
 
 function repr(v: PyValue, line: number): string {
@@ -784,6 +953,12 @@ function binary(op: string, a: PyValue, b: PyValue, line: number): PyValue {
     if (b.t !== "list") throw new PyError("TypeError", `can only concatenate list (not "${typeName(b)}") to list`, line);
     checkSize(a.items.length + b.items.length, line);
     return { t: "list", items: [...a.items, ...b.items] };
+  }
+  if (op === "+" && a.t === "tuple" && b.t === "tuple") return { t: "tuple", items: [...a.items, ...b.items] };
+  if (a.t === "obj" && b.t === "obj") {
+    if (op === "-" && a.cls === "date" && b.cls === "date") return makeDelta(a.n - b.n);
+    if (op === "+" && a.cls === "date" && b.cls === "timedelta") return makeDate(a.n + b.n);
+    if (op === "-" && a.cls === "date" && b.cls === "timedelta") return makeDate(a.n - b.n);
   }
   if (op === "*" && (a.t === "list" || b.t === "list")) {
     const l = a.t === "list" ? a : b;
@@ -886,7 +1061,12 @@ function compare(op: string, a: PyValue, b: PyValue, line: number): PyValue {
     }
   } else if (a.t === "str" && b.t === "str") {
     c = a.v < b.v ? -1 : a.v > b.v ? 1 : 0;
-  } else if (a.t === "list" && b.t === "list") {
+  } else if (a.t === "obj" && b.t === "obj" && a.cls === b.cls) {
+    c = a.n - b.n;
+  } else if (a.t === "dict" && b.t === "dict" && (op === "==" || op === "!=")) {
+    const same = a.map.size === b.map.size && [...a.map].every(([h, [, x]]) => b.map.has(h) && (compare("==", x, b.map.get(h)![1], line) as { v: boolean }).v);
+    c = same ? 0 : 1;
+  } else if ((a.t === "list" && b.t === "list") || (a.t === "tuple" && b.t === "tuple")) {
     c = 0;
     const n = Math.min(a.items.length, b.items.length);
     for (let i = 0; i < n && c === 0; i++) {
@@ -903,7 +1083,7 @@ function compare(op: string, a: PyValue, b: PyValue, line: number): PyValue {
   }
 
   if (op === "==" || op === "!=") {
-    const typeOf = (x: PyValue) => (x.t === "type" ? x.name : x.t === "builtin" && ["int", "float", "str", "bool", "list"].includes(x.name) ? x.name : null);
+    const typeOf = (x: PyValue) => (x.t === "type" ? x.name : x.t === "builtin" && ["int", "float", "str", "bool", "list", "dict", "tuple"].includes(x.name) ? x.name : null);
     const ta = typeOf(a);
     const tb = typeOf(b);
     const equal = ta !== null || tb !== null ? ta === tb : c !== null ? c === 0 : a === b || (a.t === "none" && b.t === "none");
@@ -932,8 +1112,11 @@ type Frame = { vars: Map<string, PyValue>; locals: Set<string> };
 function assignedNames(body: Stmt[], out = new Set<string>()): Set<string> {
   for (const s of body) {
     if (s.k === "assign" || s.k === "aug") out.add(s.id);
+    else if (s.k === "unpack") s.ids.forEach((id) => out.add(id));
+    else if (s.k === "import") s.items.forEach((x) => out.add(x.as));
+    else if (s.k === "from" && s.names !== "*") s.names.forEach((x) => out.add(x.as));
     else if (s.k === "for") {
-      out.add(s.id);
+      s.ids.forEach((id) => out.add(id));
       assignedNames(s.body, out);
     } else if (s.k === "while") assignedNames(s.body, out);
     else if (s.k === "if") {
@@ -955,8 +1138,27 @@ class Machine {
   private nextInput = 0;
   private steps = 0;
 
-  constructor(inputs: string[]) {
+  private packages: string[];
+
+  constructor(inputs: string[], packages: string[]) {
     this.inputs = inputs;
+    this.packages = packages;
+  }
+
+  private load(name: string, line: number): Extract<PyValue, { t: "module" }> {
+    const std = STD_MODULES[name];
+    const extra = this.packages.includes(name) ? PACKAGES[name]?.make : undefined;
+    const make = std ?? extra;
+    if (!make) throw new PyError("ModuleNotFoundError", `No module named '${name}'`, line);
+    return { t: "module", name, attrs: make() };
+  }
+
+  private unpack(ids: string[], value: PyValue, line: number) {
+    if (ids.length === 1) return this.assign(ids[0], value);
+    const items = [...iterate(value, line, "cannot unpack non-iterable")];
+    if (items.length > ids.length) throw new PyError("ValueError", `too many values to unpack (expected ${ids.length})`, line);
+    if (items.length < ids.length) throw new PyError("ValueError", `not enough values to unpack (expected ${ids.length}, got ${items.length})`, line);
+    ids.forEach((id, i) => this.assign(id, items[i]));
   }
 
   private write(kind: "out" | "prompt", text: string, line: number) {
@@ -1032,8 +1234,41 @@ class Machine {
         throw new ReturnSignal(s.e ? this.eval(s.e, s.line) : { t: "none" });
       case "pass":
         return;
+      case "unpack":
+        this.unpack(s.ids, this.eval(s.e, s.line), s.line);
+        return;
+      case "import":
+        for (const x of s.items) this.assign(x.as, this.load(x.module, s.line));
+        return;
+      case "from": {
+        const m = this.load(s.module, s.line);
+        const names = s.names === "*" ? Object.keys(m.attrs).map((name) => ({ name, as: name })) : s.names;
+        for (const x of names) {
+          const v = own(m.attrs, x.name);
+          if (!v) throw new PyError("ImportError", `cannot import name '${x.name}' from '${s.module}'`, s.line);
+          this.assign(x.as, v);
+        }
+        return;
+      }
+      case "del": {
+        const obj = this.eval(s.obj, s.line);
+        const idx = this.eval(s.idx, s.line);
+        if (obj.t === "dict") {
+          if (!obj.map.delete(hashOf(idx, s.line))) throw new PyError("KeyError", repr(idx, s.line), s.line);
+        } else if (obj.t === "list") obj.items.splice(listIndex(obj, idx, s.line, "assignment"), 1);
+        else throw new PyError("TypeError", `'${typeName(obj)}' object doesn't support item deletion`, s.line);
+        return;
+      }
       case "setitem": {
         const obj = this.eval(s.obj, s.line);
+        if (obj.t === "dict") {
+          const key = this.eval(s.idx, s.line);
+          const value = this.eval(s.e, s.line);
+          const old = obj.map.get(hashOf(key, s.line));
+          if (s.op && !old) throw new PyError("KeyError", repr(key, s.line), s.line);
+          dictSet(obj.map, key, s.op ? binary(s.op, old![1], value, s.line) : value, s.line);
+          return;
+        }
         if (obj.t !== "list") throw new PyError("TypeError", `'${typeName(obj)}' object does not support item assignment`, s.line);
         const i = listIndex(obj, this.eval(s.idx, s.line), s.line, "assignment");
         const value = this.eval(s.e, s.line);
@@ -1070,7 +1305,7 @@ class Machine {
         const iterable = this.eval(s.iter, s.line);
         for (const item of iterate(iterable, s.line)) {
           this.tick(s.line);
-          this.assign(s.id, item);
+          this.unpack(s.ids, item, s.line);
           try {
             this.runBlock(s.body);
           } catch (signal) {
@@ -1090,6 +1325,17 @@ class Machine {
         return e.val;
       case "list":
         return { t: "list", items: e.items.map((x) => this.eval(x, line)) };
+      case "dict":
+        return newDict(e.items.map(([k, v]) => [this.eval(k, line), this.eval(v, line)]), line);
+      case "tuple":
+        return { t: "tuple", items: e.items.map((x) => this.eval(x, line)) };
+      case "attr": {
+        const obj = this.eval(e.obj, line);
+        const v = attrOf(obj, e.name);
+        if (v) return v;
+        if (obj.t === "str" || obj.t === "list" || obj.t === "dict") throw new PyError("SyntaxError", `'${e.name}' без скобок: методы вызываются со скобками, например .${e.name}()`, line);
+        throw noAttr(obj, e.name, line);
+      }
       case "star":
         throw new PyError("SyntaxError", "can't use starred expression here", line);
       case "name": {
@@ -1134,7 +1380,12 @@ class Machine {
       case "index": {
         const obj = this.eval(e.obj, line);
         const idx = this.eval(e.idx, line);
-        if (obj.t === "list") return obj.items[listIndex(obj, idx, line, "")];
+        if (obj.t === "list" || obj.t === "tuple") return obj.items[listIndex(obj, idx, line, "")];
+        if (obj.t === "dict") {
+          const found = obj.map.get(hashOf(idx, line));
+          if (!found) throw new PyError("KeyError", repr(idx, line), line);
+          return found[1];
+        }
         if (obj.t !== "str") throw new PyError("TypeError", `'${typeName(obj)}' object is not subscriptable`, line);
         if (!isIntLike(idx)) throw new PyError("TypeError", `string indices must be integers, not '${typeName(idx)}'`, line);
         const chars = [...obj.v];
@@ -1145,7 +1396,8 @@ class Machine {
       }
       case "slice": {
         const obj = this.eval(e.obj, line);
-        if (obj.t !== "str" && obj.t !== "list") throw new PyError("TypeError", `'${typeName(obj)}' object is not subscriptable`, line);
+        if (obj.t === "dict") throw new PyError("KeyError", "slice(None, None, None)", line);
+        if (obj.t !== "str" && obj.t !== "list" && obj.t !== "tuple") throw new PyError("TypeError", `'${typeName(obj)}' object is not subscriptable`, line);
         const num = (x: Expr | null) => {
           if (!x) return null;
           const v = this.eval(x, line);
@@ -1153,7 +1405,7 @@ class Machine {
           if (!isIntLike(v)) throw new PyError("TypeError", "slice indices must be integers or None or have an __index__ method", line);
           return Number(toBig(v));
         };
-        if (obj.t === "list") return { t: "list", items: sliceIndexes(obj.items.length, num(e.a), num(e.b), num(e.c), line).map((i) => obj.items[i]) };
+        if (obj.t !== "str") return { t: obj.t, items: sliceIndexes(obj.items.length, num(e.a), num(e.b), num(e.c), line).map((i) => obj.items[i]) };
         const chars = [...obj.v];
         return { t: "str", v: sliceIndexes(chars.length, num(e.a), num(e.b), num(e.c), line).map((i) => chars[i]).join("") };
       }
@@ -1162,6 +1414,13 @@ class Machine {
         const args = this.args(e.args, line);
         const kw = e.kw.map((k) => ({ name: k.name, v: this.eval(k.e, line) }));
         if (obj.t === "list") return this.listMethod(obj, e.name, args, kw, line);
+        if (obj.t === "dict") return dictMethod(obj, e.name, args, kw, line);
+        if (obj.t === "tuple" && (e.name === "count" || e.name === "index")) return this.listMethod({ t: "list", items: obj.items }, e.name, args, kw, line);
+        if (obj.t === "module" || obj.t === "obj" || obj.t === "native") {
+          const f = attrOf(obj, e.name);
+          if (!f) throw noAttr(obj, e.name, line);
+          return this.invoke(f, args, kw, line);
+        }
         if (kw.length) throw new PyError("TypeError", `str.${e.name}() takes no keyword arguments`, line);
         return this.method(obj, e.name, args, line);
       }
@@ -1256,6 +1515,26 @@ class Machine {
         return want(0, 0), bool(/\p{L}/u.test(s) && s === s.toLowerCase());
       case "isspace":
         return want(0, 0), bool(/^\s+$/.test(s));
+      case "isalnum":
+        return want(0, 0), bool(/^[\p{L}\d]+$/u.test(s));
+      case "zfill": {
+        want(1, 1);
+        const sign = /^[+-]/.test(s) ? s[0] : "";
+        return str(sign + s.slice(sign.length).padStart(Number(toBig(args[0])) - sign.length, "0"));
+      }
+      case "center":
+      case "ljust":
+      case "rjust": {
+        want(1, 2);
+        if (!isIntLike(args[0])) throw new PyError("TypeError", `'${typeName(args[0])}' object cannot be interpreted as an integer`, line);
+        const fill = args[1] ? strArg(1) : " ";
+        if ([...fill].length !== 1) throw new PyError("TypeError", "The fill character must be exactly one character long", line);
+        const pad = Math.min(MAX_STRING, Math.max(0, Number(toBig(args[0])) - [...s].length));
+        const width = Number(toBig(args[0]));
+        // like Python: the odd extra character goes to the left only when the width is odd
+        const left = name === "ljust" ? 0 : name === "rjust" ? pad : Math.floor(pad / 2) + (pad & width & 1);
+        return str(fill.repeat(left) + s + fill.repeat(pad - left));
+      }
       case "split": {
         want(0, 1);
         const sep = args[0] && args[0].t !== "none" ? strArg(0) : null;
@@ -1334,11 +1613,13 @@ class Machine {
       case "sort": {
         want(0, 0);
         let reverse = false;
+        let by: PyValue | null = null;
         for (const k of kw) {
-          if (k.name !== "reverse") throw new PyError("TypeError", `'${k.name}' is an invalid keyword argument for sort()`, line);
-          reverse = truthy(k.v);
+          if (k.name === "key") by = k.v;
+          else if (k.name === "reverse") reverse = truthy(k.v);
+          else throw new PyError("TypeError", `'${k.name}' is an invalid keyword argument for sort()`, line);
         }
-        a.splice(0, a.length, ...sortValues(a, reverse, line));
+        a.splice(0, a.length, ...this.sortBy(a, by, reverse, line));
         return none;
       }
       case "reverse":
@@ -1400,11 +1681,27 @@ class Machine {
     return out;
   }
 
+  /** Calls a value that is already known: a function of a module, a function made with def, or a builtin. */
+  private invoke(fn: PyValue, args: PyValue[], kw: { name: string; v: PyValue }[], line: number): PyValue {
+    if (fn.t === "native") return fn.fn(args, kw, line);
+    if (fn.t === "func") return this.callUser(fn, args, kw, line);
+    const lit = (val: PyValue): Expr => ({ k: "lit", val });
+    return this.call({ k: "call", fn: lit(fn), args: args.map(lit), kw: kw.map((x) => ({ name: x.name, e: lit(x.v) })) }, line);
+  }
+
+  private sortBy(items: PyValue[], by: PyValue | null, reverse: boolean, line: number): PyValue[] {
+    if (!by || by.t === "none") return sortValues(items, reverse, line);
+    const less = (x: PyValue, y: PyValue) => (compare("<", x, y, line) as { v: boolean }).v;
+    const pairs = items.map((x) => ({ x, k: this.invoke(by, [x], [], line) }));
+    pairs.sort((a, b) => (less(a.k, b.k) ? -1 : less(b.k, a.k) ? 1 : 0) * (reverse ? -1 : 1));
+    return pairs.map((p) => p.x);
+  }
+
   private call(e: Extract<Expr, { k: "call" }>, line: number): PyValue {
     const fn = this.eval(e.fn, line);
-    if (fn.t === "func") {
+    if (fn.t === "func" || fn.t === "native") {
       const args = this.args(e.args, line);
-      return this.callUser(fn, args, e.kw.map((k) => ({ name: k.name, v: this.eval(k.e, line) })), line);
+      return this.invoke(fn, args, e.kw.map((k) => ({ name: k.name, v: this.eval(k.e, line) })), line);
     }
     if (fn.t !== "builtin") throw new PyError("TypeError", `'${typeName(fn)}' object is not callable`, line);
     const args = this.args(e.args, line);
@@ -1412,11 +1709,35 @@ class Machine {
     if (fn.name === "sorted") {
       if (args.length !== 1) throw new PyError("TypeError", `sorted expected 1 argument, got ${args.length}`, line);
       let reverse = false;
+      let by: PyValue | null = null;
       for (const k of e.kw) {
-        if (k.name !== "reverse") throw new PyError("TypeError", `'${k.name}' is an invalid keyword argument for sort()`, line);
-        reverse = truthy(this.eval(k.e, line));
+        if (k.name === "key") by = this.eval(k.e, line);
+        else if (k.name === "reverse") reverse = truthy(this.eval(k.e, line));
+        else throw new PyError("TypeError", `'${k.name}' is an invalid keyword argument for sort()`, line);
       }
-      return { t: "list", items: sortValues([...iterate(args[0], line)], reverse, line) };
+      return { t: "list", items: this.sortBy([...iterate(args[0], line)], by, reverse, line) };
+    }
+
+    if (fn.name === "dict") {
+      if (args.length > 1) throw new PyError("TypeError", `dict expected at most 1 argument, got ${args.length}`, line);
+      const pairs: [PyValue, PyValue][] = !args.length
+        ? []
+        : args[0].t === "dict"
+          ? [...args[0].map.values()]
+          : [...iterate(args[0], line)].map((x, i) => {
+              const two = [...iterate(x, line)];
+              if (two.length !== 2) throw new PyError("ValueError", `dictionary update sequence element #${i} has length ${two.length}; 2 is required`, line);
+              return [two[0], two[1]];
+            });
+      for (const k of e.kw) pairs.push([{ t: "str", v: k.name }, this.eval(k.e, line)]);
+      return newDict(pairs, line);
+    }
+
+    if (fn.name === "enumerate") {
+      let start = args[1] ?? { t: "int", v: 0n };
+      for (const k of e.kw) if (k.name === "start") start = this.eval(k.e, line);
+      if (!args.length) throw new PyError("TypeError", "enumerate() missing required argument 'iterable' (pos 1)", line);
+      return { t: "list", items: [...iterate(args[0], line)].map((x, i) => ({ t: "tuple", items: [{ t: "int", v: toBig(start) + BigInt(i) }, x] })) };
     }
 
     if (fn.name === "print") {
@@ -1479,6 +1800,14 @@ class Machine {
       return total;
     }
 
+    if (fn.name === "zip") {
+      const lists = args.map((a) => [...iterate(a, line)]);
+      const n = lists.length ? Math.min(...lists.map((l) => l.length)) : 0;
+      return { t: "list", items: Array.from({ length: n }, (_, i) => ({ t: "tuple", items: lists.map((l) => l[i]) })) };
+    }
+
+    if (fn.name === "tuple") return { t: "tuple", items: args.length ? [...iterate(args[0], line)] : [] };
+
     if (fn.name === "list") {
       if (args.length > 1) throw new PyError("TypeError", `list expected at most 1 argument, got ${args.length}`, line);
       const items = args.length ? [...iterate(args[0], line)] : [];
@@ -1489,7 +1818,8 @@ class Machine {
     if (fn.name === "len") {
       if (args.length !== 1) throw new PyError("TypeError", `len() takes exactly one argument (${args.length} given)`, line);
       const [v] = args;
-      if (v.t === "list") return { t: "int", v: BigInt(v.items.length) };
+      if (v.t === "list" || v.t === "tuple") return { t: "int", v: BigInt(v.items.length) };
+      if (v.t === "dict") return { t: "int", v: BigInt(v.map.size) };
       if (v.t === "str") return { t: "int", v: BigInt([...v.v].length) };
       if (v.t === "range") return { t: "int", v: BigInt(rangeLength(v)) };
       throw new PyError("TypeError", `object of type '${typeName(v)}' has no len()`, line);
@@ -1574,7 +1904,10 @@ function truthy(v: PyValue): boolean {
     case "range":
       return rangeLength(v) > 0;
     case "list":
+    case "tuple":
       return v.items.length > 0;
+    case "dict":
+      return v.map.size > 0;
     default:
       return true;
   }
@@ -1587,11 +1920,11 @@ function rangeLength(r: Extract<PyValue, { t: "range" }>) {
 }
 
 /** The position a list index points to; IndexError if there is no such element. */
-function listIndex(l: Extract<PyValue, { t: "list" }>, idx: PyValue, line: number, what: "" | "assignment" | "pop"): number {
-  if (!isIntLike(idx)) throw new PyError("TypeError", `list indices must be integers or slices, not ${typeName(idx)}`, line);
+function listIndex(l: Extract<PyValue, { t: "list" | "tuple" }>, idx: PyValue, line: number, what: "" | "assignment" | "pop"): number {
+  if (!isIntLike(idx)) throw new PyError("TypeError", `${l.t} indices must be integers or slices, not ${typeName(idx)}`, line);
   let i = Number(toBig(idx));
   if (i < 0) i += l.items.length;
-  if (i < 0 || i >= l.items.length) throw new PyError("IndexError", what === "pop" ? "pop index out of range" : `list ${what ? what + " " : ""}index out of range`, line);
+  if (i < 0 || i >= l.items.length) throw new PyError("IndexError", what === "pop" ? "pop index out of range" : `${l.t} ${what ? what + " " : ""}index out of range`, line);
   return i;
 }
 
@@ -1601,8 +1934,16 @@ function sortValues(items: PyValue[], reverse: boolean, line: number): PyValue[]
   return reverse ? out.reverse() : out;
 }
 
-function* iterate(v: PyValue, line: number): Generator<PyValue> {
-  if (v.t === "list") {
+function* iterate(v: PyValue, line: number, wrong?: string): Generator<PyValue> {
+  if (v.t === "dict") {
+    const size = v.map.size;
+    for (const [k] of v.map.values()) {
+      yield k;
+      if (v.map.size !== size) throw new PyError("RuntimeError", "dictionary changed size during iteration", line);
+    }
+    return;
+  }
+  if (v.t === "list" || v.t === "tuple") {
     // like Python: a list that grows while it is walked is walked further
     for (let i = 0; i < v.items.length; i++) yield v.items[i];
     return;
@@ -1615,7 +1956,7 @@ function* iterate(v: PyValue, line: number): Generator<PyValue> {
     for (let i = v.start; v.step > 0n ? i < v.stop : i > v.stop; i += v.step) yield { t: "int", v: i };
     return;
   }
-  throw new PyError("TypeError", `'${typeName(v)}' object is not iterable`, line);
+  throw new PyError("TypeError", wrong ? `${wrong} ${typeName(v)} object` : `'${typeName(v)}' object is not iterable`, line);
 }
 
 function contains(container: PyValue, item: PyValue, line: number): boolean {
@@ -1623,7 +1964,8 @@ function contains(container: PyValue, item: PyValue, line: number): boolean {
     if (item.t !== "str") throw new PyError("TypeError", `'in <string>' requires string as left operand, not ${typeName(item)}`, line);
     return container.v.includes(item.v);
   }
-  if (container.t === "list") return container.items.some((y) => (compare("==", y, item, line) as { v: boolean }).v);
+  if (container.t === "dict") return container.map.has(hashOf(item, line));
+  if (container.t === "list" || container.t === "tuple") return container.items.some((y) => (compare("==", y, item, line) as { v: boolean }).v);
   if (container.t === "range") {
     if (!isIntLike(item)) return false;
     const x = toBig(item);
@@ -1634,7 +1976,343 @@ function contains(container: PyValue, item: PyValue, line: number): boolean {
   throw new PyError("TypeError", `argument of type '${typeName(container)}' is not iterable`, line);
 }
 
+const own = (o: Record<string, PyValue>, k: string): PyValue | undefined => (Object.prototype.hasOwnProperty.call(o, k) ? o[k] : undefined);
+const attrOf = (v: PyValue, name: string) => ((v.t === "module" || v.t === "obj" || v.t === "native") && v.attrs ? own(v.attrs, name) : undefined);
+const noAttr = (v: PyValue, name: string, line: number) =>
+  new PyError("AttributeError", v.t === "module" ? `module '${v.name}' has no attribute '${name}'` : v.t === "native" && v.attrs ? `type object '${v.name}' has no attribute '${name}'` : `'${typeName(v)}' object has no attribute '${name}'`, line);
+
+type Dict = Extract<PyValue, { t: "dict" }>;
+function dictMethod(d: Dict, name: string, args: PyValue[], kw: { name: string; v: PyValue }[], line: number): PyValue {
+  const none: PyValue = { t: "none" };
+  const want = (min: number, max: number) => {
+    if (args.length < min) throw new PyError("TypeError", `${name} expected at least ${min} argument${min === 1 ? "" : "s"}, got ${args.length}`, line);
+    if (args.length > max) throw new PyError("TypeError", max ? `${name} expected at most ${max} arguments, got ${args.length}` : `dict.${name}() takes no arguments (${args.length} given)`, line);
+  };
+  if (kw.length && name !== "update") throw new PyError("TypeError", `dict.${name}() takes no keyword arguments`, line);
+  switch (name) {
+    case "keys":
+      return want(0, 0), { t: "list", items: [...d.map.values()].map(([k]) => k) };
+    case "values":
+      return want(0, 0), { t: "list", items: [...d.map.values()].map(([, v]) => v) };
+    case "items":
+      return want(0, 0), { t: "list", items: [...d.map.values()].map(([k, v]) => ({ t: "tuple", items: [k, v] })) };
+    case "get":
+      return want(1, 2), d.map.get(hashOf(args[0], line))?.[1] ?? args[1] ?? none;
+    case "setdefault": {
+      want(1, 2);
+      const h = hashOf(args[0], line);
+      if (!d.map.has(h)) dictSet(d.map, args[0], args[1] ?? none, line);
+      return d.map.get(h)![1];
+    }
+    case "pop": {
+      want(1, 2);
+      const h = hashOf(args[0], line);
+      const found = d.map.get(h);
+      if (!found && !args[1]) throw new PyError("KeyError", repr(args[0], line), line);
+      d.map.delete(h);
+      return found ? found[1] : args[1];
+    }
+    case "popitem": {
+      want(0, 0);
+      const last = [...d.map.entries()].pop();
+      if (!last) throw new PyError("KeyError", "'popitem(): dictionary is empty'", line);
+      d.map.delete(last[0]);
+      return { t: "tuple", items: last[1] };
+    }
+    case "update":
+      want(0, 1);
+      if (args[0]) {
+        if (args[0].t !== "dict") throw new PyError("TypeError", `'${typeName(args[0])}' object is not iterable`, line);
+        for (const [k, v] of args[0].map.values()) dictSet(d.map, k, v, line);
+      }
+      for (const k of kw) dictSet(d.map, { t: "str", v: k.name }, k.v, line);
+      return none;
+    case "clear":
+      return want(0, 0), d.map.clear(), none;
+    case "copy":
+      return want(0, 0), { t: "dict", map: new Map(d.map) };
+  }
+  throw new PyError("AttributeError", `'dict' object has no attribute '${name}'`, line);
+}
+
+// ── modules ──
+const int = (v: number): PyValue => ({ t: "int", v: BigInt(v) });
+const float = (v: number): PyValue => ({ t: "float", v });
+const str = (v: string): PyValue => ({ t: "str", v });
+/** A module function that takes a fixed number of plain arguments. */
+const fn = (name: string, min: number, max: number, f: (a: PyValue[], line: number, kw: { name: string; v: PyValue }[]) => PyValue): PyValue => ({
+  t: "native",
+  name,
+  fn: (a, kw, line) => {
+    if (a.length < min || a.length > max)
+      throw new PyError("TypeError", min === max ? `${name}() takes exactly ${min} argument${min === 1 ? "" : "s"} (${a.length} given)` : `${name}() takes from ${min} to ${max} positional arguments but ${a.length} were given`, line);
+    return f(a, line, kw);
+  },
+});
+const numArg = (v: PyValue, line: number) => {
+  if (!isNumeric(v)) throw new PyError("TypeError", `must be real number, not ${typeName(v)}`, line);
+  return toNum(v);
+};
+const intArg = (v: PyValue, line: number) => {
+  if (!isIntLike(v)) throw new PyError("TypeError", `'${typeName(v)}' object cannot be interpreted as an integer`, line);
+  return Number(toBig(v));
+};
+
+const DAY = 86400000;
+const two = (n: number) => String(n).padStart(2, "0");
+/** n — days since 1970 */
+function makeDate(n: number): PyValue {
+  const d = new Date(n * DAY);
+  const [y, m, day] = [d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate()];
+  const text = `${String(y).padStart(4, "0")}-${two(m)}-${two(day)}`;
+  return {
+    t: "obj",
+    cls: "date",
+    text,
+    n,
+    attrs: {
+      year: int(y),
+      month: int(m),
+      day: int(day),
+      weekday: fn("weekday", 0, 0, () => int((d.getUTCDay() + 6) % 7)),
+      isoformat: fn("isoformat", 0, 0, () => str(text)),
+      strftime: fn("strftime", 1, 1, ([f], line) => {
+        if (f.t !== "str") throw new PyError("TypeError", `strftime() argument 1 must be str, not ${typeName(f)}`, line);
+        return str(f.v.replace(/%([dmYy%])/g, (_m, c: string) => (c === "d" ? two(day) : c === "m" ? two(m) : c === "Y" ? String(y) : c === "y" ? two(y % 100) : "%")));
+      }),
+    },
+  };
+}
+function makeDelta(n: number): PyValue {
+  return { t: "obj", cls: "timedelta", text: n === 0 ? "0:00:00" : `${n} day${Math.abs(n) === 1 ? "" : "s"}, 0:00:00`, n, attrs: { days: int(n) } };
+}
+const dateClass = (): PyValue => ({
+  t: "native",
+  name: "date",
+  fn: (a, _kw, line) => {
+    if (a.length !== 3) throw new PyError("TypeError", `function missing required argument '${["year", "month", "day"][a.length] ?? "day"}' (pos ${a.length + 1})`, line);
+    const [y, m, d] = a.map((x) => intArg(x, line));
+    if (m < 1 || m > 12) throw new PyError("ValueError", "month must be in 1..12", line);
+    if (d < 1 || d > new Date(Date.UTC(y, m, 0)).getUTCDate()) throw new PyError("ValueError", "day is out of range for month", line);
+    return makeDate(Date.UTC(y, m - 1, d) / DAY);
+  },
+  attrs: {
+    today: fn("today", 0, 0, () => {
+      const t = new Date();
+      return makeDate(Date.UTC(t.getFullYear(), t.getMonth(), t.getDate()) / DAY);
+    }),
+  },
+});
+
+const pick = (n: number) => Math.floor(Math.random() * n);
+const seq = (v: PyValue, line: number): PyValue[] => {
+  if (v.t === "dict" || (v.t !== "list" && v.t !== "tuple" && v.t !== "str" && v.t !== "range")) throw new PyError("TypeError", `object of type '${typeName(v)}' has no len()`, line);
+  return [...iterate(v, line)];
+};
+
+const STD_MODULES: Record<string, () => Record<string, PyValue>> = {
+  math: () => ({
+    pi: float(Math.PI),
+    e: float(Math.E),
+    sqrt: fn("sqrt", 1, 1, ([x], line) => {
+      const v = numArg(x, line);
+      if (v < 0) throw new PyError("ValueError", "math domain error", line);
+      return float(Math.sqrt(v));
+    }),
+    floor: fn("floor", 1, 1, ([x], line) => (isIntLike(x) ? int(intArg(x, line)) : int(Math.floor(numArg(x, line))))),
+    ceil: fn("ceil", 1, 1, ([x], line) => (isIntLike(x) ? int(intArg(x, line)) : int(Math.ceil(numArg(x, line))))),
+    pow: fn("pow", 2, 2, ([x, y], line) => float(Math.pow(numArg(x, line), numArg(y, line)))),
+    fabs: fn("fabs", 1, 1, ([x], line) => float(Math.abs(numArg(x, line)))),
+    hypot: fn("hypot", 2, 2, ([x, y], line) => float(Math.hypot(numArg(x, line), numArg(y, line)))),
+    factorial: fn("factorial", 1, 1, ([x], line) => {
+      const n = intArg(x, line);
+      if (n < 0) throw new PyError("ValueError", "factorial() not defined for negative values", line);
+      if (n > 1000) throw new PyError("OverflowError", "result too large", line);
+      let r = 1n;
+      for (let i = 2n; i <= BigInt(n); i++) r *= i;
+      return { t: "int", v: r };
+    }),
+    gcd: fn("gcd", 2, 2, ([x, y], line) => {
+      let [a, b] = [Math.abs(intArg(x, line)), Math.abs(intArg(y, line))];
+      while (b) [a, b] = [b, a % b];
+      return int(a);
+    }),
+  }),
+  random: () => ({
+    random: fn("random", 0, 0, () => float(Math.random())),
+    randint: fn("randint", 2, 2, ([x, y], line) => {
+      const [a, b] = [intArg(x, line), intArg(y, line)];
+      if (a > b) throw new PyError("ValueError", `empty range in randrange(${a}, ${b + 1})`, line);
+      return int(a + pick(b - a + 1));
+    }),
+    uniform: fn("uniform", 2, 2, ([x, y], line) => float(numArg(x, line) + Math.random() * (numArg(y, line) - numArg(x, line)))),
+    choice: fn("choice", 1, 1, ([x], line) => {
+      const items = seq(x, line);
+      if (!items.length) throw new PyError("IndexError", "Cannot choose from an empty sequence", line);
+      return items[pick(items.length)];
+    }),
+    shuffle: fn("shuffle", 1, 1, ([x], line) => {
+      if (x.t !== "list") throw new PyError("TypeError", `'${typeName(x)}' object does not support item assignment`, line);
+      for (let i = x.items.length - 1; i > 0; i--) {
+        const j = pick(i + 1);
+        [x.items[i], x.items[j]] = [x.items[j], x.items[i]];
+      }
+      return { t: "none" };
+    }),
+    sample: fn("sample", 2, 2, ([x, n], line) => {
+      const items = seq(x, line);
+      const k = intArg(n, line);
+      if (k < 0 || k > items.length) throw new PyError("ValueError", "Sample larger than population or is negative", line);
+      return { t: "list", items: Array.from({ length: k }, () => items.splice(pick(items.length), 1)[0]) };
+    }),
+  }),
+  datetime: () => ({
+    date: dateClass(),
+    timedelta: {
+      t: "native",
+      name: "timedelta",
+      attrs: {},
+      fn: (a, kw, line) => {
+        let n = a[0] ? intArg(a[0], line) : 0;
+        for (const k of kw) {
+          if (k.name === "days") n += intArg(k.v, line);
+          else if (k.name === "weeks") n += 7 * intArg(k.v, line);
+          else throw new PyError("TypeError", `'${k.name}' is an invalid keyword argument for __new__()`, line);
+        }
+        return makeDelta(n);
+      },
+    },
+  }),
+  statistics: () => ({
+    mean: fn("mean", 1, 1, ([x], line) => {
+      const a = seq(x, line).map((v) => numArg(v, line));
+      if (!a.length) throw new PyError("StatisticsError", "mean requires at least one data point", line);
+      const m = a.reduce((p, q) => p + q, 0) / a.length;
+      return Number.isInteger(m) && seq(x, line).every(isIntLike) ? int(m) : float(m);
+    }),
+    median: fn("median", 1, 1, ([x], line) => {
+      const a = sortValues(seq(x, line), false, line);
+      if (!a.length) throw new PyError("StatisticsError", "no median for empty data", line);
+      const h = a.length >> 1;
+      return a.length % 2 ? a[h] : float((numArg(a[h - 1], line) + numArg(a[h], line)) / 2);
+    }),
+  }),
+  time: () => ({
+    // the trainer does not make anybody wait
+    sleep: fn("sleep", 1, 1, ([x], line) => (numArg(x, line), { t: "none" })),
+    time: fn("time", 0, 0, () => float(Date.now() / 1000)),
+  }),
+};
+
+const EMOJI: Record<string, string> = {
+  red_heart: "❤️", robot: "🤖", rocket: "🚀", fire: "🔥", star: "⭐", pizza: "🍕", cat: "🐈", dog: "🐕", sun: "☀️", snowflake: "❄️", thumbs_up: "👍", party_popper: "🎉", trophy: "🏆",
+};
+
+const UNITS = ["ноль", "один", "два", "три", "четыре", "пять", "шесть", "семь", "восемь", "девять", "десять", "одиннадцать", "двенадцать", "тринадцать", "четырнадцать", "пятнадцать", "шестнадцать", "семнадцать", "восемнадцать", "девятнадцать"];
+const TENS = ["", "", "двадцать", "тридцать", "сорок", "пятьдесят", "шестьдесят", "семьдесят", "восемьдесят", "девяносто"];
+const HUNDREDS = ["", "сто", "двести", "триста", "четыреста", "пятьсот", "шестьсот", "семьсот", "восемьсот", "девятьсот"];
+const EN_UNITS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen"];
+const EN_TENS = ["", "", "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"];
+function wordsRu(n: number): string {
+  if (n < 20) return UNITS[n];
+  if (n < 100) return TENS[Math.floor(n / 10)] + (n % 10 ? " " + UNITS[n % 10] : "");
+  if (n < 1000) return HUNDREDS[Math.floor(n / 100)] + (n % 100 ? " " + wordsRu(n % 100) : "");
+  const t = Math.floor(n / 1000);
+  const last = t % 100 >= 11 && t % 100 <= 14 ? 5 : t % 10;
+  // «тысяча» is feminine: одна, две
+  const count = wordsRu(t).replace(/один$/, "одна").replace(/два$/, "две");
+  return `${count} ${last === 1 ? "тысяча" : last >= 2 && last <= 4 ? "тысячи" : "тысяч"}${n % 1000 ? " " + wordsRu(n % 1000) : ""}`;
+}
+function wordsEn(n: number): string {
+  if (n < 20) return EN_UNITS[n];
+  if (n < 100) return EN_TENS[Math.floor(n / 10)] + (n % 10 ? "-" + EN_UNITS[n % 10] : "");
+  if (n < 1000) return `${EN_UNITS[Math.floor(n / 100)]} hundred${n % 100 ? " and " + wordsEn(n % 100) : ""}`;
+  return `${wordsEn(Math.floor(n / 1000))} thousand${n % 1000 ? (n % 1000 < 100 ? " and " : ", ") + wordsEn(n % 1000) : ""}`;
+}
+
+/** The answers of the school server the lesson asks (it does not exist: nothing goes to the network). */
+const SERVER: Record<string, Record<string, string | number>> = {
+  "/robot": { name: "Пиксель", model: "П-1", battery: 87 },
+  "/weather/kazan": { city: "Казань", temp: -5, sky: "снег" },
+  "/weather/sochi": { city: "Сочи", temp: 12, sky: "ясно" },
+};
+const SERVER_URL = "https://school.example";
+
+function getPage(url: string, line: number): PyValue {
+  if (!/^https?:\/\//.test(url)) throw new PyError("MissingSchema", `Invalid URL '${url}': No scheme supplied. Perhaps you meant https://${url}?`, line);
+  if (!url.startsWith(SERVER_URL)) throw new PyError("ConnectionError", "Failed to resolve host", line);
+  const data = SERVER[url.slice(SERVER_URL.length).replace(/\/$/, "")];
+  const status = data ? 200 : 404;
+  return {
+    t: "obj",
+    cls: "Response",
+    text: `<Response [${status}]>`,
+    n: status,
+    attrs: {
+      status_code: int(status),
+      text: str(data ? JSON.stringify(data) : "Not Found"),
+      json: fn("json", 0, 0, (_a, at) => {
+        if (!data) throw new PyError("JSONDecodeError", "Expecting value: line 1 column 1 (char 0)", at);
+        return newDict(Object.entries(data).map(([k, v]) => [str(k), typeof v === "number" ? int(v) : str(v)]), at);
+      }),
+    },
+  };
+}
+
+/** Packages that have to be installed first: in the lesson it is done with «pip install …» in the command line. */
+export const PACKAGES: Record<string, { version: string; make: () => Record<string, PyValue> }> = {
+  emoji: {
+    version: "2.14.1",
+    make: () => ({
+      emojize: fn("emojize", 1, 1, ([x], line) => {
+        if (x.t !== "str") throw new PyError("TypeError", `expected string or bytes-like object, got '${typeName(x)}'`, line);
+        return str(x.v.replace(/:([a-z_]+):/g, (all, name: string) => EMOJI[name] ?? all));
+      }),
+    }),
+  },
+  num2words: {
+    version: "0.5.14",
+    make: () => ({
+      num2words: fn("num2words", 1, 1, ([x], line, kw) => {
+        const n = intArg(x, line);
+        const lang = kw.find((k) => k.name === "lang")?.v;
+        const code = lang?.t === "str" ? lang.v : "en";
+        if (code !== "en" && code !== "ru") throw new PyError("NotImplementedError", "", line);
+        if (Math.abs(n) >= 1000000) throw new PyError("OverflowError", "в тренажёре числа до миллиона", line);
+        const w = code === "ru" ? wordsRu(Math.abs(n)) : wordsEn(Math.abs(n));
+        return str(n < 0 ? (code === "ru" ? "минус " : "minus ") + w : w);
+      }),
+    }),
+  },
+  requests: {
+    version: "2.32.3",
+    make: () => ({
+      get: fn("get", 1, 1, ([x], line) => {
+        if (x.t !== "str") throw new PyError("TypeError", `expected str, got ${typeName(x)}`, line);
+        return getPage(x.v, line);
+      }),
+    }),
+  },
+};
+
 function hintFor(type: string, message: string, source: string): string {
+  if (type === "ModuleNotFoundError") {
+    const name = /'(.+)'/.exec(message)?.[1] ?? "";
+    if (PACKAGES[name]) return `Библиотека ${name} не входит в Python — её сначала устанавливают. Набери в командной строке: pip install ${name}`;
+    const near = [...Object.keys(STD_MODULES), ...Object.keys(PACKAGES)].find((m) => m.startsWith(name.slice(0, 3).toLowerCase()));
+    return near ? `Библиотеки «${name}» нет. Может быть, ${near}? Проверь, как пишется имя.` : `Библиотеки «${name}» в тренажёре нет. Есть встроенные: ${Object.keys(STD_MODULES).join(", ")}.`;
+  }
+  if (type === "ImportError") return "В этой библиотеке нет такого имени. Проверь буквы: большие и маленькие различаются.";
+  if (type === "KeyError") return `Такого ключа в словаре нет: ${message}. Проверь, как он написан, или возьми значение через get — тогда ошибки не будет.`;
+  if (type === "TypeError" && message.startsWith("unhashable")) return "Ключом словаря может быть строка или число, но не список и не другой словарь.";
+  if (type === "ValueError" && message.includes("to unpack")) return "Слева от = (или в for) столько же имён, сколько значений справа. Для словаря бери пары так: for key, value in d.items():";
+  if (type === "TypeError" && message.startsWith("cannot unpack")) return "Справа должно быть несколько значений — например, пара. Одно число на две переменные не раскладывается.";
+  if (type === "RuntimeError") return "Нельзя добавлять и удалять ключи, пока идёшь по словарю в for. Сначала собери, что изменить, а меняй после цикла.";
+  if (type === "ConnectionError" || type === "MissingSchema") return `В тренажёре отвечает только учебный сервер: ${SERVER_URL}. Адрес пиши целиком, вместе с https://`;
+  if (type === "JSONDecodeError") return "Сервер прислал не данные, а страницу с ошибкой. Сначала проверь status_code: 200 — всё хорошо, 404 — такого адреса нет.";
+  if (type === "AttributeError" && message.startsWith("module")) return "В этой библиотеке нет такой команды. Проверь, как она пишется: math.sqrt, random.randint…";
+  if (type === "AttributeError" && message.startsWith("'dict'")) return "У словаря нет такого метода. Есть get, keys, values, items, pop, update. А значение по ключу берут в квадратных скобках: d[\"имя\"].";
+  if (type === "SyntaxError" && message.startsWith("':' expected after dictionary key")) return "В словаре пишут пары «ключ: значение», а между парами — запятые.";
   if (type === "IndexError") {
     if (message.startsWith("pop from empty")) return "Список пустой — из него нечего достать. Проверь перед pop(), что в нём что-то есть: if a:";
     if (message.startsWith("list")) return "Такого элемента в списке нет. Номера начинаются с 0, последний — len(a) - 1. С конца считают так: a[-1].";
@@ -1715,7 +2393,7 @@ function hintFor(type: string, message: string, source: string): string {
     if (message.includes("must be None or a string")) return "Значения sep и end должны быть текстом в кавычках.";
     if (message.includes("cannot be interpreted as an integer")) return "range() принимает только целые числа. Если число пришло из input(), оберни его: int(input()).";
     if (message.includes("not supported between")) return "Сравнивать можно число с числом или текст с текстом. Если число пришло из input(), оберни его в int(...).";
-    if (message.includes("is not iterable")) return "Перебирать в for можно range(...), строку или список.";
+    if (message.includes("is not iterable")) return "Перебирать в for можно range(...), строку, список или словарь.";
     return "Значения не подходят друг к другу по типу.";
   }
   if (type === "ZeroDivisionError") return "На ноль делить нельзя — даже Python так не умеет.";
@@ -1727,11 +2405,55 @@ function hintFor(type: string, message: string, source: string): string {
 
 type SrcLine = { no: number; indent: number; text: string };
 
+/** How many brackets stay open at the end of the line (texts and comments do not count). */
+function openBrackets(text: string): number {
+  let depth = 0;
+  let quote = "";
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (quote) {
+      if (c === "\\") i++;
+      else if (c === quote) quote = "";
+    } else if (c === '"' || c === "'") quote = c;
+    else if (c === "#") break;
+    else if ("([{".includes(c)) depth++;
+    else if (")]}".includes(c)) depth--;
+  }
+  return depth;
+}
+const noComment = (text: string) => {
+  let quote = "";
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (quote) {
+      if (c === "\\") i++;
+      else if (c === quote) quote = "";
+    } else if (c === '"' || c === "'") quote = c;
+    else if (c === "#") return text.slice(0, i);
+  }
+  return text;
+};
+
 /** Turns indented lines into blocks the way Python does: a line ending with ":" opens a block. */
 function buildProgram(lines: string[]): Stmt[] {
   const src: SrcLine[] = [];
+  let skipTo = 0;
   lines.forEach((raw, i) => {
-    if (/^\s*(#.*)?$/.test(raw)) return;
+    if (i < skipTo || /^\s*(#.*)?$/.test(raw)) return;
+    // a list or a dictionary written on several lines: joined up to the line with the closing bracket
+    // (a bracket that is never closed is left as it is — the error will point at this line)
+    let depth = openBrackets(raw);
+    if (depth > 0) {
+      let joined = noComment(raw);
+      for (let j = i + 1; j < lines.length && depth > 0; j++) {
+        joined += " " + noComment(lines[j]).trim();
+        depth += openBrackets(lines[j]);
+        if (depth === 0) {
+          raw = joined;
+          skipTo = j + 1;
+        }
+      }
+    }
     const expanded = raw.replace(/\t/g, "    ");
     const indent = expanded.length - expanded.trimStart().length;
     src.push({ no: i + 1, indent, text: expanded.trimStart() });
@@ -1796,7 +2518,7 @@ function buildProgram(lines: string[]): Stmt[] {
       }
       if (kw === "for") {
         const h = parser.parseHeader();
-        out.push({ k: "for", id: h.id!, iter: h.iter!, body: body(parser, ln, "for", indent, loops + 1, fn), line: ln.no });
+        out.push({ k: "for", ids: h.ids!, iter: h.iter!, body: body(parser, ln, "for", indent, loops + 1, fn), line: ln.no });
         afterBlock = true;
         continue;
       }
@@ -1823,7 +2545,7 @@ function buildProgram(lines: string[]): Stmt[] {
  * If the program asks for more answers than given, it stops with `waiting: true`;
  * the caller collects the answer and runs again with one more input.
  */
-export function runPython(code: string, inputs: string[] = []): RunResult {
+export function runPython(code: string, inputs: string[] = [], packages: string[] = []): RunResult {
   const lines = code.replace(/\r\n?/g, "\n").split("\n");
   const empty = { output: "", printed: "", events: [], waiting: false, prompts: [] };
 
@@ -1840,7 +2562,7 @@ export function runPython(code: string, inputs: string[] = []): RunResult {
     return { ...empty, error: toError(err) };
   }
 
-  const machine = new Machine(inputs);
+  const machine = new Machine(inputs, packages);
   const snapshot = () => ({
     output: machine.output,
     printed: machine.printed,

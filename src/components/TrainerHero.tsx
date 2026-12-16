@@ -13,8 +13,8 @@ export function TrainerHero({
   title: string;
   summary: string;
   gradient: string;
-  section?: "html" | "css" | "js" | "python" | "sql";
+  section?: "html" | "css" | "js" | "python" | "jscore" | "sql";
 }) {
-  const image = section === "python" ? "python" : section === "sql" ? undefined : section ? "web" : undefined;
+  const image = section === "python" ? "python" : section === "sql" || section === "jscore" ? undefined : section ? "web" : undefined;
   return <PageHeader title={title} note={summary} image={image} className="mb-8" />;
 }

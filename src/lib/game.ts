@@ -16,8 +16,11 @@ export const MAX_XP = trainers.reduce(
   (sum, t) => sum + t.taskCount * POINTS.practice + CARDS_PER_TOPIC * POINTS.card + (t.missions?.count ?? 0) * POINTS.mission,
   0,
 );
-/** Ranks are spread over all current points plus 1000 in reserve for lessons that are still to come. */
-export const RANK_SCALE = MAX_XP + 1000;
+/**
+ * What the ranks are spread over. A fixed number, not MAX_XP: new lessons must never push a student
+ * who has already earned a rank back to a lower one.
+ */
+export const RANK_SCALE = 12120;
 
 const STEPS: [string, number][] = [
   ["Новичок", 0],

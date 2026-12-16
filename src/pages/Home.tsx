@@ -17,6 +17,7 @@ const FILE: Record<TrainerMeta["section"], { label: string; cls: string }> = {
   html: { label: "HTML", cls: "border-sky-200 bg-sky-50 text-sky-700" },
   css: { label: "CSS", cls: "border-violet-200 bg-violet-50 text-violet-700" },
   js: { label: "JS", cls: "border-amber-200 bg-amber-50 text-amber-700" },
+  jscore: { label: "JS", cls: "border-amber-200 bg-amber-50 text-amber-700" },
   python: { label: "PY", cls: "border-emerald-200 bg-emerald-50 text-emerald-700" },
   sql: { label: "SQL", cls: "border-cyan-200 bg-cyan-50 text-cyan-700" },
 };
@@ -93,7 +94,7 @@ export function Home() {
     saveJSON(COURSE_KEY, c);
   }
 
-  const web = trainers.filter((t) => t.section !== "python" && t.section !== "sql");
+  const web = trainers.filter((t) => t.section === "html" || t.section === "css" || t.section === "js");
   const first = web.filter((t) => (t.course ?? 1) === 1);
   const second = web.filter((t) => t.course === 2);
   const groups: Group[] =

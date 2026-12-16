@@ -20,6 +20,7 @@ const SECTION_TITLES: Record<TrainerMeta["section"], string> = {
   css: "CSS",
   js: "JavaScript",
   python: "Python",
+  jscore: "JavaScript: синтаксис",
   sql: "SQL",
 };
 

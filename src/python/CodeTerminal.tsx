@@ -58,14 +58,15 @@ function AnswerInput({ onAnswer }: { onAnswer: (text: string) => void }) {
   );
 }
 
-export function TerminalView({ result, onAnswer }: { result: RunResult | null; onAnswer?: (text: string) => void }) {
+export function TerminalView({ result, onAnswer, lang = "py" }: { result: RunResult | null; onAnswer?: (text: string) => void; lang?: "py" | "js" }) {
   const lines: { text: string; tone: "err" | "muted" }[] = [];
 
   if (result) {
     if (!result.events.length && !result.error && !result.waiting) {
       lines.push({ text: "(программа ничего не напечатала)", tone: "muted" });
     }
-    if (result.error) {
+    if (result.error && lang === "js") lines.push({ text: result.error.type === "Timeout" || result.error.type === "OutputLimit" ? `Ошибка: ${result.error.message}` : `Uncaught ${result.error.type}: ${result.error.message}`, tone: "err" });
+    else if (result.error) {
       const e = result.error;
       if (!SYNTAX_ERRORS.has(e.type)) lines.push({ text: "Traceback (most recent call last):", tone: "err" });
       lines.push({ text: `  File "main.py", line ${e.line}`, tone: "err" });
@@ -84,7 +85,7 @@ export function TerminalView({ result, onAnswer }: { result: RunResult | null; o
           <span className="ml-2 font-mono text-[0.6875rem] text-slate-500">терминал</span>
         </div>
         <div className="min-h-[5.5rem] px-4 py-3 font-mono text-sm leading-relaxed">
-          <div className="text-slate-500">$ python main.py</div>
+          <div className="text-slate-500">{lang === "js" ? "$ node script.js" : "$ python main.py"}</div>
           {!result && <div className="text-slate-500">Нажми «Запустить», чтобы увидеть результат</div>}
           {result && (result.events.length > 0 || result.waiting) && (
             <div className="whitespace-pre-wrap break-words">
