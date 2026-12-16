@@ -719,12 +719,11 @@ function Waiting({ people, adminId, actions }: { people: Participant[]; adminId?
   const [error, setError] = useState<string | null>(null);
   if (!people.length) return null;
   const sorted = [...people].sort((a, b) => Number(b.row.teacher_id === adminId) - Number(a.row.teacher_id === adminId) || a.row.created_at.localeCompare(b.row.created_at));
-  async function approve(code: string, open?: Stage) {
+  async function approve(code: string) {
     setBusy(code);
     setError(null);
     try {
       await actions.approve(code);
-      if (open) await actions.setAccess(code, open, coursesOfStage(open).map((c) => c.id));
     } catch {
       setError("Не получилось подтвердить. Проверь интернет и попробуй ещё раз.");
     } finally {
@@ -737,7 +736,7 @@ function Waiting({ people, adminId, actions }: { people: Participant[]; adminId?
         <UserCheck className="h-5 w-5 text-amber-500" strokeWidth={2} />
         Ждут подтверждения ({people.length})
       </h2>
-      <p className="mb-4 text-sm text-slate-500">Новые ученики. Тренажёры откроются им, когда ты подтвердишь регистрацию и откроешь курсы. «Отклонить» удаляет аккаунт.</p>
+      <p className="mb-4 text-sm text-slate-500">Новые ученики. Когда ты подтвердишь регистрацию, им откроются курсы выбранной ступени (их можно поменять в карточке ученика). «Отклонить» удаляет аккаунт.</p>
       <div className="space-y-2">
         {sorted.map((p) => (
           <div key={p.row.code} className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl border-2 border-slate-200 bg-white p-3 text-sm">
@@ -751,18 +750,6 @@ function Waiting({ people, adminId, actions }: { people: Participant[]; adminId?
             {stageOf(p.row) && <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-xs font-bold text-indigo-700">{stageOf(p.row)} ступень</span>}
             <span className="text-xs text-slate-400">{formatDate(p.row.created_at)}</span>
             <span className="ml-auto flex flex-wrap items-center gap-2">
-              {stageOf(p.row) && p.row.courses !== undefined && (
-                <button
-                  type="button"
-                  disabled={busy === p.row.code}
-                  onClick={() => approve(p.row.code, stageOf(p.row)!)}
-                  title={coursesOfStage(stageOf(p.row)!).map((c) => c.title).join(", ")}
-                  className="inline-flex items-center gap-1 rounded-full bg-[#4d16c9] px-3 py-1 text-xs font-bold text-white hover:bg-[#4514b5] disabled:opacity-50"
-                >
-                  <Check className="h-3.5 w-3.5" strokeWidth={2.5} />
-                  {busy === p.row.code ? "…" : `Подтвердить и открыть ${stageOf(p.row)} ступень`}
-                </button>
-              )}
               <button
                 type="button"
                 disabled={busy === p.row.code}

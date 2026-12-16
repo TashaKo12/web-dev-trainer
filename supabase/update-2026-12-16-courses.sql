@@ -5,9 +5,11 @@
 -- • Ступень: 1 — Тайна станции, Остров загадок, Клавиатура Пикселя;
 --            2 — Веб-разработка (1 и 2 курс), Python;
 --            3 — Программирование на SQL.
---   Новый ученик выбирает ступень при регистрации. Кто уже зарегистрирован — выберет при следующем входе.
--- • Доступ к курсам: у всех учеников курсы закрыты, пока педагог не откроет их в кабинете.
+--   Новый ученик выбирает ступень при регистрации — ему сразу открываются курсы этой ступени.
+--   Кто уже зарегистрирован — выберет ступень при следующем входе, и курсы ступени откроются так же.
+-- • Доступ к курсам: остальные курсы закрыты; педагог может открыть или закрыть любой курс в кабинете.
 --   Прогресс не трогается: закрытый курс просто не открывается, всё пройденное остаётся на месте.
+-- • Если этот файл уже запускали раньше, его можно запустить ещё раз — он обновит функции.
 
 do $$
 begin
@@ -37,7 +39,21 @@ as $$
   select array['quest', 'logic', 'keys', 'web1', 'web2', 'python', 'sql']::text[];
 $$;
 
--- Регистрация: плюс ступень. Вызов без ступени тоже работает (ученик выберет её при входе).
+-- Курсы одной ступени.
+create or replace function public.stage_courses(p_stage smallint)
+returns text[]
+language sql
+immutable
+as $$
+  select case p_stage
+    when 1 then array['quest', 'logic', 'keys']
+    when 2 then array['web1', 'web2', 'python']
+    when 3 then array['sql']
+    else '{}'
+  end::text[];
+$$;
+
+-- Регистрация: плюс ступень, курсы ступени открываются сразу. Вызов без ступени тоже работает (ученик выберет её при входе).
 drop function if exists public.create_participant(text, text, jsonb, uuid);
 drop function if exists public.create_participant(text, text, jsonb, uuid, smallint);
 
@@ -83,7 +99,7 @@ begin
     end loop;
     begin
       insert into progress (code, data, name, surname3, teacher_id, approved, stage, courses)
-      values (v_code, p_data, v_name, v_surname, p_teacher, false, p_stage, '{}');
+      values (v_code, p_data, v_name, v_surname, p_teacher, false, p_stage, stage_courses(p_stage));
       return v_code;
     exception when unique_violation then
       -- такой код уже есть — придумываем другой
@@ -93,7 +109,7 @@ end;
 $$;
 
 -- Ученик, который зарегистрировался раньше, сам называет свою ступень — один раз.
--- Дальше её меняет только педагог.
+-- Курсы ступени открываются (то, что педагог уже открыл, остаётся). Дальше ступень меняет только педагог.
 create or replace function public.set_stage(p_code text, p_stage smallint)
 returns boolean
 language plpgsql
@@ -105,7 +121,11 @@ begin
   if p_stage is null or p_stage not between 1 and 3 then
     raise exception 'invalid stage';
   end if;
-  update progress set stage = p_stage where code = p_code and stage is null;
+  update progress
+  set stage = p_stage,
+      courses = (select coalesce(array_agg(c order by array_position(course_ids(), c)), '{}')
+                 from (select distinct unnest(courses || stage_courses(p_stage)) as c) x)
+  where code = p_code and stage is null;
   if found then
     return true;
   end if;
@@ -209,6 +229,7 @@ end;
 $$;
 
 revoke all on function public.course_ids() from public, anon, authenticated;
+revoke all on function public.stage_courses(smallint) from public, anon, authenticated;
 revoke all on function public.create_participant(text, text, jsonb, uuid, smallint) from public, anon, authenticated;
 revoke all on function public.set_stage(text, smallint) from public, anon, authenticated;
 revoke all on function public.admin_set_access(text, text, smallint, text[]) from public, anon, authenticated;

@@ -81,7 +81,7 @@ export function StageDialog() {
             На какой ступени ты сейчас учишься?
           </h2>
         </div>
-        <p className="mb-4 text-sm text-slate-600">Выбери один раз — педагог увидит ответ и откроет тебе нужные курсы. Если сомневаешься, спроси педагога.</p>
+        <p className="mb-4 text-sm text-slate-600">Выбери один раз — и тебе откроются курсы твоей ступени. Если сомневаешься, спроси педагога.</p>
         <StagePicker value={stage} onChange={setStage} disabled={busy} />
         {error && <p className="mt-3 text-sm font-bold text-rose-600">{error}</p>}
         <div className="mt-5 flex flex-wrap gap-2">
