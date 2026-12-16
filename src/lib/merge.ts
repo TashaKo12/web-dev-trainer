@@ -77,6 +77,8 @@ export function mergeValue(key: string, a: string, b: string): string {
     case "wdt:points":
     case "wdt:points-season":
     case "wdt:time":
+    case "wdt:typing":
+    case "wdt:zero":
       return put(maxObj(x, y));
     case "wdt:mistakes":
       return put(joinObj(x, y, (p, q) => union(p, q).sort().slice(-50)));

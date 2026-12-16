@@ -2,8 +2,9 @@ import { useMemo, useState } from "react";
 import { GamePanel } from "../components/GamePanel";
 import { Link } from "react-router-dom";
 import { CalendarClock, Check, ChevronDown, Clock, Cloud, Copy, IdCard, KeyRound, LogIn, Sparkles, Star, Target, X } from "lucide-react";
-import { cloudAvailable, formatCode, formatOwner, getAdminSession, useAccount, useSyncState } from "../lib/cloud";
+import { cloudAvailable, formatCode, formatOwner, getAdminSession, useAccount, useCourseOpen, useSyncState } from "../lib/cloud";
 import { HUB_URL } from "../lib/cloudConfig";
+import { courseOfPath } from "../lib/courses";
 import { type TrainerMeta } from "../trainers/registry";
 import { loadItem, useConsent, useTotalPoints } from "../lib/storage";
 import { buildActivity, formatDate, formatDuration, readReports, type Activity, type TopicReport } from "../lib/reports";
@@ -251,6 +252,7 @@ function RestoreCode() {
 
 function TopicRow({ report }: { report: TopicReport }) {
   const [open, setOpen] = useState(false);
+  const courseOpen = useCourseOpen();
   const { meta, statuses, dates, solved, missionsDone, missionDates, lastAt, levelTimes, time } = report;
   const Icon = meta.icon;
   const total = statuses.length;
@@ -304,9 +306,11 @@ function TopicRow({ report }: { report: TopicReport }) {
                 {levelTimes[i] > 0 && ` · ${formatDuration(levelTimes[i])}`}</span>
             </div>
           ))}
-          <Link to={meta.path} className="mt-2 inline-block font-bold text-indigo-600">
-            Открыть тему →
-          </Link>
+          {courseOpen(courseOfPath(meta.path)) && (
+            <Link to={meta.path} className="mt-2 inline-block font-bold text-indigo-600">
+              Открыть тему →
+            </Link>
+          )}
         </div>
       )}
     </div>
@@ -316,7 +320,10 @@ function TopicRow({ report }: { report: TopicReport }) {
 export function Profile() {
   const total = useTotalPoints();
   const consent = useConsent();
-  const reports = useMemo(() => readReports(loadItem), [total]);
+  const all = useMemo(() => readReports(loadItem), [total]);
+  const courseOpen = useCourseOpen();
+  // topics of closed courses are hidden, except the ones the student has already worked on: it is their progress
+  const reports = all.filter((r) => courseOpen(courseOfPath(r.meta.path)) || r.lastAt || r.missionsDone > 0 || r.time > 0);
   const [showAll, setShowAll] = useState(false);
 
   const started = reports.filter((r) => r.lastAt || r.missionsDone > 0 || r.time > 0);

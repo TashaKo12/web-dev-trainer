@@ -69,6 +69,9 @@ import {
   PositionFixedTrainer,
   TextDecorationTrainer,
 } from "./trainers/css-topics/CssTopicPages";
+import { TypingHome, TypingLevelPage } from "./zero/TypingPage";
+import { InternetPage } from "./zero/InternetPage";
+import { PixelStory } from "./zero/PixelStory";
 import { QuestHome } from "./quest/QuestHome";
 import { QuestBay } from "./quest/QuestBay";
 import { QuestLevel } from "./quest/QuestLevel";
@@ -167,6 +170,12 @@ function App() {
           <Route path="multi-page" element={<MultiPageTrainer />} />
           <Route path="hover-picture" element={<HoverPictureTrainer />} />
           <Route path="page-parts" element={<PagePartsTrainer />} />
+
+          {/* «0 ступень»: open without an account */}
+          <Route path="hello" element={<PixelStory />} />
+          <Route path="internet" element={<InternetPage />} />
+          <Route path="typing" element={<TypingHome />} />
+          <Route path="typing/:id" element={<TypingLevelPage />} />
 
           {/* «Тайна станции»: a block-coding quest for children 7–9 */}
           <Route path="quest" element={<QuestHome />} />

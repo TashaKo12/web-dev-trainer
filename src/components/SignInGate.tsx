@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { GraduationCap, Hourglass, LockKeyhole, LogIn, RefreshCw } from "lucide-react";
+import { Link } from "react-router-dom";
 import { syncNow } from "../lib/cloud";
 import { HUB_URL } from "../lib/cloudConfig";
 
@@ -31,6 +32,16 @@ export function SignInGate() {
           Вход педагога
         </a>
       </div>
+      <p className="mt-6 text-sm text-slate-500">
+        Без входа открыты:{" "}
+        {[["/hello", "Привет, Пиксель!"], ["/typing", "Быстрые пальцы"], ["/internet", "Как появился интернет"]].map(([to, title], i) => (
+          <span key={to}>
+            {i > 0 && ", "}
+            <Link to={to} className="font-bold text-indigo-600 underline">{title}</Link>
+          </span>
+        ))}
+        .
+      </p>
     </div>
   );
 }

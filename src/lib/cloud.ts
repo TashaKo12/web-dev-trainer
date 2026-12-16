@@ -4,7 +4,7 @@ import { flush as flushTime, TIME_KEY } from "./timeTracker";
 import { applyMarksLocally, type Marks } from "./marks";
 import { changedKeys, mergeData } from "./merge";
 import { DRAFTS_KEY, flushDrafts } from "./drafts";
-import { readAccess, writeAccess, type Stage } from "./courses";
+import { readAccess, writeAccess, type CourseId, type Stage } from "./courses";
 import { applyValues, CLOUD_CODE_KEY, CLOUD_OWNER_KEY, exportData, importData, loadItem, onSave, removeItem, resetDevice, saveItem } from "./storage";
 
 // Progress stored on the server under a short participant code (e.g. K7QM-2XWD),
@@ -111,6 +111,13 @@ export function useAccount() {
   );
   const code = getCloudCode();
   return code ? { code, owner: getOwner(), pending: getPending(), ...readAccess() } : null;
+}
+
+/** Whether a course is open to whoever is looking: students see only theirs, the teacher sees everything.
+ *  No list of courses — the server is not updated: all open. */
+export function useCourseOpen() {
+  const account = useAccount();
+  return (id: CourseId | null) => !account || !!getAdminSession() || account.courses === null || id === null || account.courses.includes(id);
 }
 
 /** Saves everything to the server, then forgets the participant on this device. Throws if saving failed, unless forced. */

@@ -9,11 +9,11 @@ import { PointsBadge } from "./PointsBadge";
 import { AccountButton } from "./AccountButton";
 import { ApprovalGate, SignInGate } from "./SignInGate";
 import { CourseClosedGate, StageDialog } from "./StageDialog";
-import { courseOfPath } from "../lib/courses";
+import { courseOfPath, isFree } from "../lib/courses";
 import { HUB_URL } from "../lib/cloudConfig";
 import { PixelBuddy } from "./PixelBuddy";
 import { GameToast } from "./GameToast";
-import { formatCode, getAdminSession, useAccount } from "../lib/cloud";
+import { formatCode, getAdminSession, useAccount, useCourseOpen } from "../lib/cloud";
 import { ThemeToggle } from "./ThemeToggle";
 
 /** The narrow menu on the left (from tablets up): all courses and the student's progress. */
@@ -52,12 +52,15 @@ export function Layout() {
   const { pathname } = useLocation();
   const account = useAccount();
   // trainers open only for signed-in students (or the teacher); the teacher dashboard checks its own code
-  const locked = !account && !getAdminSession() && pathname !== "/admin";
+  // …except «0 ступень», which is for everybody
+  const free = isFree(pathname);
+  const locked = !free && !account && !getAdminSession() && pathname !== "/admin";
   // a new account opens the trainers once a teacher approves it
-  const waiting = !!account && account.pending !== null && !getAdminSession() && pathname !== "/admin";
+  const waiting = !free && !!account && account.pending !== null && !getAdminSession() && pathname !== "/admin";
   // a course opens once the teacher opens it to the student (no list yet — the server is not updated: all open)
   const course = courseOfPath(pathname);
-  const closed = !!account && !waiting && !getAdminSession() && account.courses !== null && course !== null && !account.courses.includes(course);
+  const courseOpen = useCourseOpen();
+  const closed = !waiting && !courseOpen(course);
   useEffect(() => {
     setTimeTopic(locked || waiting || closed ? null : (trainers.find((t) => t.path === pathname)?.id ?? null));
   }, [pathname, locked, waiting, closed]);
@@ -77,6 +80,8 @@ export function Layout() {
           ? quest[2]
             ? { to: `/quest/${quest[1]}`, label: "Уровни отсека" }
             : { to: "/quest", label: "Карта станции" }
+          : /^\/typing\/./.test(pathname)
+            ? { to: "/typing", label: "Все уровни" }
           : game
             ? game[1] === "logic"
               ? { to: "/logic", label: "Карта острова" }

@@ -1,7 +1,9 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { ChevronDown, Layers, LockKeyhole, Search, Star } from "lucide-react";
-import { getAdminSession, useAccount } from "../lib/cloud";
+import { ChevronDown, Layers, Search, Star } from "lucide-react";
+import { useCourseOpen } from "../lib/cloud";
+import { COURSES, courseOfPath } from "../lib/courses";
+import { CourseClosedGate } from "../components/StageDialog";
 import { Stars } from "../components/GamePanel";
 import { SectionTitle } from "./KidsGames";
 import { CatalogBanner } from "../components/CatalogBanner";
@@ -81,15 +83,11 @@ export function Home() {
     });
   }
 
-  const account = useAccount();
-  // which web course the teacher opened to this student (no list — the server is not updated: both open)
-  const webOpen = (c: 1 | 2) => !account || !!getAdminSession() || account.courses === null || account.courses.includes(c === 1 ? "web1" : "web2");
-  // starts on the saved course, or on the other one if only that one is open
-  const [course, setCourse] = useState<1 | 2>(() => {
-    const saved: 1 | 2 = loadJSON<number>(COURSE_KEY) === 2 ? 2 : 1;
-    const other: 1 | 2 = saved === 1 ? 2 : 1;
-    return !webOpen(saved) && webOpen(other) ? other : saved;
-  });
+  const courseOpen = useCourseOpen();
+  // a student sees only the web courses that are open to them
+  const webCourses = ([1, 2] as const).filter((c) => courseOpen(c === 1 ? "web1" : "web2"));
+  const [picked, setCourse] = useState<1 | 2>(() => (loadJSON<number>(COURSE_KEY) === 2 ? 2 : 1));
+  const course: 1 | 2 = webCourses.includes(picked) ? picked : (webCourses[0] ?? picked);
   function pickCourse(c: 1 | 2) {
     setCourse(c);
     saveJSON(COURSE_KEY, c);
@@ -108,7 +106,9 @@ export function Home() {
 
   const [query, setQuery] = useState("");
   const q = query.trim().toLowerCase();
-  const foundTopics = q ? trainers.filter((t) => t.title.toLowerCase().includes(q)) : [];
+  const foundTopics = q ? trainers.filter((t) => t.title.toLowerCase().includes(q) && courseOpen(courseOfPath(t.path))) : [];
+
+  if (!webCourses.length) return <CourseClosedGate course="web1" open={COURSES.map((c) => c.id).filter(courseOpen)} />;
 
   return (
     <div>
@@ -154,34 +154,27 @@ export function Home() {
             : "Второй курс разделён на HTML, CSS и JavaScript."}{" "}
           Внутри темы сначала теория с живыми примерами, потом задания.
         </p>
-        <div role="tablist" aria-label="Курс" className="mt-4 inline-flex gap-1 rounded-lg bg-[#e4e6ec] p-1 dark:bg-slate-800">
-          {([1, 2] as const).map((c) => (
-            <button
-              key={c}
-              type="button"
-              role="tab"
-              aria-selected={course === c}
-              onClick={() => pickCourse(c)}
-              className={`rounded-md px-5 py-2 text-sm font-semibold transition ${
-                course === c ? "bg-white text-[#4d16c9] shadow-sm dark:bg-slate-950 dark:text-violet-300" : "text-slate-500 hover:text-slate-800"
-              }`}
-            >
-              {!webOpen(c) && <LockKeyhole className="mr-1 inline h-3.5 w-3.5 -translate-y-px" strokeWidth={2.2} aria-label="закрыт" />}
-              {c} курс
-            </button>
-          ))}
-        </div>
+        {webCourses.length > 1 && (
+          <div role="tablist" aria-label="Курс" className="mt-4 inline-flex gap-1 rounded-lg bg-[#e4e6ec] p-1 dark:bg-slate-800">
+            {webCourses.map((c) => (
+              <button
+                key={c}
+                type="button"
+                role="tab"
+                aria-selected={course === c}
+                onClick={() => pickCourse(c)}
+                className={`rounded-md px-5 py-2 text-sm font-semibold transition ${
+                  course === c ? "bg-white text-[#4d16c9] shadow-sm dark:bg-slate-950 dark:text-violet-300" : "text-slate-500 hover:text-slate-800"
+                }`}
+              >
+                {c} курс
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* the rank and the achievements live on «Мой прогресс» — the course page shows only the lessons */}
-      {!webOpen(course) ? (
-        <div className="flex items-start gap-3 rounded-xl border border-[#e6e7ee] bg-white p-5 text-sm text-slate-600 shadow-sm dark:border-slate-800">
-          <LockKeyhole className="mt-0.5 h-5 w-5 shrink-0 text-slate-400" strokeWidth={2} />
-          <p>
-            <b className="text-slate-800">{course} курс пока закрыт.</b> Его откроет педагог. Весь твой прогресс сохранён и никуда не денется.
-          </p>
-        </div>
-      ) : (
       <div className="space-y-4">
         {groups.map((g) => {
           const isOpen = open.includes(g.key);
@@ -234,7 +227,6 @@ export function Home() {
           );
         })}
       </div>
-      )}
       </>
       )}
     </div>

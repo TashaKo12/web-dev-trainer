@@ -720,3 +720,27 @@ html.dark .hover\:text-rose-500:hover,
 html.dark .hover\:text-rose-600:hover {
   color: #fda4af;
 }
+
+/* ── «Привет, Пиксель!»: the stage of the story is night sky in both themes ── */
+.story-stage { position: relative; height: clamp(230px, 46vh, 400px); overflow: hidden; background: radial-gradient(circle at 50% 110%, #4c1d95, #1e1b4b 55%, #0b1026); }
+.story-floor { position: absolute; left: -10%; right: -10%; bottom: -22%; height: 36%; border-radius: 50%; background: #312e81; box-shadow: 0 -6px 30px rgb(129 140 248 / 0.35); }
+.story-star { position: absolute; border-radius: 50%; background: #e0e7ff; animation: story-twinkle 3.2s ease-in-out infinite; }
+.story-center { position: absolute; bottom: 7%; left: 50%; display: flex; justify-content: center; transform: translateX(-50%); }
+.story-walker { position: absolute; bottom: 7%; transform: translateX(-50%); transition: left 1.3s ease-in-out; }
+.story-fly { transform-box: fill-box; transform-origin: center; animation: story-gather 1.7s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.story-flash { position: absolute; inset: 0; z-index: 2; background: #fff; pointer-events: none; animation: story-flash 0.9s ease-out both; }
+.story-dot { position: absolute; width: 12px; height: 12px; animation: quest-pop 0.4s ease both; }
+.story-first-dot { position: absolute; top: 42%; left: 50%; width: 44px; height: 44px; margin-left: -22px; border: 0; padding: 0; background: #67e8f9; cursor: pointer; animation: story-glow 1.8s ease-in-out infinite; }
+.story-first-dot:focus-visible { outline: 4px solid #fbbf24; outline-offset: 4px; }
+.story-say { position: absolute; top: 7%; left: 50%; max-width: 88%; width: max-content; transform: translateX(-50%); border-radius: 16px; background: #fff; padding: 9px 16px; color: #1e293b; font-size: 16px; font-weight: 800; text-align: center; animation: story-say 0.3s ease both; }
+.story-pixel.act-spin .pb-whole { transform-origin: 60px 76px; }
+@keyframes story-twinkle { 50% { opacity: 0.25; } }
+@keyframes story-gather { from { transform: translate(var(--dx), var(--dy)) rotate(var(--turn)); opacity: 0; } 30% { opacity: 1; } }
+@keyframes story-flash { from { opacity: 0.95; } to { opacity: 0; } }
+@keyframes story-glow { 0%, 100% { box-shadow: 0 0 18px #67e8f9; } 50% { box-shadow: 0 0 48px 10px #67e8f9; } }
+@keyframes story-say { from { opacity: 0; transform: translateX(-50%) translateY(8px); } }
+@media (prefers-reduced-motion: reduce) {
+  .story-star, .story-fly, .story-flash, .story-dot, .story-first-dot, .story-say { animation: none; }
+  .story-flash { opacity: 0; }
+  .story-walker { transition: none; }
+}

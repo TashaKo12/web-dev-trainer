@@ -26,6 +26,10 @@ export const coursesOfStage = (s: Stage) => COURSES.filter((c) => c.stage === s)
 export const courseTitle = (id: string) => COURSES.find((c) => c.id === id)?.title ?? id;
 export const isStage = (n: unknown): n is Stage => n === 1 || n === 2 || n === 3;
 
+/** «0 ступень»: open to everybody, even without an account. */
+const FREE = ["typing", "internet", "hello"];
+export const isFree = (path: string) => FREE.includes(path.split("/")[1] ?? "");
+
 /** Which course a page belongs to; null — the page is open to everyone signed in (courses list, progress). */
 export function courseOfPath(path: string): CourseId | null {
   const first = path.split("/")[1] ?? "";
