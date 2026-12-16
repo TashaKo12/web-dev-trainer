@@ -10,6 +10,7 @@ import { AccountButton } from "./AccountButton";
 import { ApprovalGate, SignInGate } from "./SignInGate";
 import { CourseClosedGate, StageDialog } from "./StageDialog";
 import { courseOfPath } from "../lib/courses";
+import { HUB_URL } from "../lib/cloudConfig";
 import { PixelBuddy } from "./PixelBuddy";
 import { GameToast } from "./GameToast";
 import { formatCode, getAdminSession, useAccount } from "../lib/cloud";
@@ -17,26 +18,28 @@ import { ThemeToggle } from "./ThemeToggle";
 
 /** The narrow menu on the left (from tablets up): all courses and the student's progress. */
 const RAIL: { to: string; label: string; icon: LucideIcon; match: (p: string) => boolean }[] = [
-  { to: "/", label: "Курсы", icon: Layers, match: (p) => p === "/" || p === "" },
+  // all the courses live on the course page: "/" here is only the web course
+  { to: HUB_URL, label: "Все курсы", icon: Layers, match: () => false },
   { to: "/profile", label: "Мой прогресс", icon: UserRound, match: (p) => p.startsWith("/profile") },
 ];
+
+const BACK_LINK =
+  "whitespace-nowrap rounded-full border-2 border-slate-200 bg-white px-3 py-1.5 text-sm font-bold text-slate-600 hover:border-indigo-200 hover:text-indigo-600 sm:px-4 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:border-indigo-400";
 
 function SideRail({ pathname }: { pathname: string }) {
   return (
     <nav aria-label="Разделы" className="fixed inset-y-0 left-0 z-30 hidden w-[4.25rem] flex-col items-center justify-center gap-3 border-r border-[#e6e7ee] bg-white md:flex dark:border-slate-800 dark:bg-slate-950">
       {RAIL.map(({ to, label, icon: Icon, match }) => {
         const on = match(pathname);
-        return (
-          <Link
-            key={to}
-            to={to}
-            title={label}
-            aria-label={label}
-            aria-current={on ? "page" : undefined}
-            className={`flex h-12 w-12 items-center justify-center rounded-xl transition ${
-              on ? "bg-[#ece6fd] text-[#4d16c9] dark:bg-violet-500/20 dark:text-violet-300" : "text-slate-400 hover:bg-slate-100 hover:text-[#4d16c9] dark:hover:bg-slate-800"
-            }`}
-          >
+        const cls = `flex h-12 w-12 items-center justify-center rounded-xl transition ${
+          on ? "bg-[#ece6fd] text-[#4d16c9] dark:bg-violet-500/20 dark:text-violet-300" : "text-slate-400 hover:bg-slate-100 hover:text-[#4d16c9] dark:hover:bg-slate-800"
+        }`;
+        return to === HUB_URL ? (
+          <a key={to} href={to} title={label} aria-label={label} className={cls}>
+            <Icon className="h-6 w-6" strokeWidth={2} />
+          </a>
+        ) : (
+          <Link key={to} to={to} title={label} aria-label={label} aria-current={on ? "page" : undefined} className={cls}>
             <Icon className="h-6 w-6" strokeWidth={2} />
           </Link>
         );
@@ -84,7 +87,9 @@ export function Layout() {
                 : { to: "/keys", label: "Все уровни" }
             : pathname === "/beacon"
               ? { to: "/quest", label: "Первая станция" }
-              : { to: "/", label: "Все тренажёры" };
+              : course === "web1" || course === "web2"
+                ? { to: "/", label: "Темы курса" }
+                : { to: HUB_URL, label: "Все курсы" };
 
   return (
     <div className="min-h-screen text-slate-800 md:pl-[4.25rem] dark:text-slate-100">
@@ -95,7 +100,7 @@ export function Layout() {
       <SideRail pathname={pathname} />
       <header className="sticky top-0 z-20 border-b border-[#e6e7ee] bg-white dark:border-slate-800/80 dark:bg-slate-950/90 dark:backdrop-blur-md">
         <div className="flex items-center justify-between gap-3 px-5 py-3 sm:px-7">
-          <a href="https://tashako12.github.io/my-projects/" className="flex items-center gap-2.5">
+          <a href={HUB_URL} className="flex items-center gap-2.5">
             <span className="flex h-10 w-10 items-center justify-center rounded-full border-2 border-[#5b2ee0] text-[#5b2ee0] dark:border-violet-400 dark:text-violet-300">
               <Blocks className="h-5 w-5" strokeWidth={2.2} />
             </span>
@@ -105,15 +110,17 @@ export function Layout() {
             </span>
           </a>
           <div className="flex items-center gap-2 sm:gap-3">
-            {back && (
-              <Link
-                to={back.to}
-                aria-label={back.label}
-                className="whitespace-nowrap rounded-full border-2 border-slate-200 bg-white px-3 py-1.5 text-sm font-bold text-slate-600 hover:border-indigo-200 hover:text-indigo-600 sm:px-4 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:border-indigo-400"
-              >
-                ←<span className="hidden sm:inline"> {back.label}</span>
-              </Link>
-            )}
+            {back &&
+              // the course page is another site on the same address: a router link would not leave this one
+              (back.to === HUB_URL ? (
+                <a href={back.to} aria-label={back.label} className={BACK_LINK}>
+                  ←<span className="hidden sm:inline"> {back.label}</span>
+                </a>
+              ) : (
+                <Link to={back.to} aria-label={back.label} className={BACK_LINK}>
+                  ←<span className="hidden sm:inline"> {back.label}</span>
+                </Link>
+              ))}
             {/* points are shown only to a signed-in student or the teacher */}
             {(account || getAdminSession()) && <PointsBadge />}
             <AccountButton />

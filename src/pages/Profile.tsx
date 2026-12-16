@@ -365,9 +365,9 @@ export function Profile() {
         {activity.length === 0 ? (
           <p className="text-sm text-slate-500">
             Пока пусто. Реши первое задание — и оно появится здесь с датой.{" "}
-            <Link to="/" className="font-bold text-indigo-600">
-              К тренажёрам →
-            </Link>
+            <a href={HUB_URL} className="font-bold text-indigo-600">
+              К курсам →
+            </a>
           </p>
         ) : (
           <ul className="space-y-2">
