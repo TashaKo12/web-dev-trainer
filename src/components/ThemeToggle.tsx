@@ -1,18 +1,20 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Sun, Moon } from "lucide-react";
-import { applyTheme, getInitialTheme, type Theme } from "../lib/theme";
+import { chooseTheme, currentTheme, type Theme } from "../lib/theme";
 
 export function ThemeToggle() {
-  const [theme, setTheme] = useState<Theme>(() => getInitialTheme());
+  const [theme, setTheme] = useState<Theme>(currentTheme);
 
-  useEffect(() => {
-    applyTheme(theme);
-  }, [theme]);
+  function toggle() {
+    const next = theme === "dark" ? "light" : "dark";
+    chooseTheme(next);
+    setTheme(next);
+  }
 
   return (
     <button
       type="button"
-      onClick={() => setTheme((t) => (t === "dark" ? "light" : "dark"))}
+      onClick={toggle}
       aria-label={theme === "dark" ? "Включить светлый фон" : "Включить тёмный фон"}
       title={theme === "dark" ? "Светлый фон" : "Тёмный фон"}
       className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border-2 border-slate-200 bg-white text-slate-600 hover:border-indigo-200 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"

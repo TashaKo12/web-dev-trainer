@@ -18,10 +18,12 @@
     <script>
       (function () {
         try {
-          var stored = localStorage.getItem("theme");
-          var dark = stored ? stored === "dark" : true;
-          if (dark) document.documentElement.classList.add("dark");
-        } catch (e) {}
+          // the choice of this tab, then of this browser (see src/lib/theme.ts); dark when nothing is chosen
+          var stored = sessionStorage.getItem("theme") || localStorage.getItem("theme");
+          if (stored !== "light") document.documentElement.classList.add("dark");
+        } catch (e) {
+          document.documentElement.classList.add("dark");
+        }
       })();
     </script>
   </head>

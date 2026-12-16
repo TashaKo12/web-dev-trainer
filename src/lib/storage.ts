@@ -8,7 +8,8 @@ export type Consent = "granted" | "denied";
 
 const CONSENT_KEY = "wdt:consent";
 const POINTS_KEY = "wdt:points";
-const LEGACY_KEYS = ["theme", "web-dev-trainer:progress", "python-print-missions"];
+// the theme is not here: it belongs to the device, not to the student (see theme.ts)
+const LEGACY_KEYS = ["web-dev-trainer:progress", "python-print-missions"];
 
 const isOurKey = (k: string) => (k.startsWith("wdt:") || LEGACY_KEYS.includes(k)) && k !== CONSENT_KEY && k !== "wdt:cloud-code" && k !== "wdt:cloud-owner";
 
@@ -96,7 +97,7 @@ function clearSaved() {
     const keys: string[] = [];
     for (let i = 0; i < localStorage.length; i++) {
       const k = localStorage.key(i);
-      if (k && (k.startsWith("wdt:") || LEGACY_KEYS.includes(k))) keys.push(k);
+      if (k && (k === "theme" || k.startsWith("wdt:") || LEGACY_KEYS.includes(k))) keys.push(k);
     }
     keys.forEach((k) => localStorage.removeItem(k));
   } catch {
@@ -110,7 +111,7 @@ export function resetDevice() {
     const keys: string[] = [];
     for (let i = 0; i < localStorage.length; i++) {
       const k = localStorage.key(i);
-      if (k && k !== "theme" && (k.startsWith("wdt:") || k.startsWith("theory-read:") || k.startsWith("read-pause:") || k.startsWith("slide:") || LEGACY_KEYS.includes(k))) keys.push(k);
+      if (k && (k.startsWith("wdt:") || k.startsWith("theory-read:") || k.startsWith("read-pause:") || k.startsWith("slide:") || LEGACY_KEYS.includes(k))) keys.push(k);
     }
     keys.forEach((k) => localStorage.removeItem(k));
     localStorage.removeItem("cloud-pending"); // the account waiting for approval goes with it
@@ -122,9 +123,9 @@ export function resetDevice() {
   memory.clear();
 }
 
-/** True when this device already has some progress (not just the theme). */
+/** True when this device already has some progress. */
 export function hasLocalProgress() {
-  return Object.keys(exportData()).some((k) => k !== "theme");
+  return Object.keys(exportData()).length > 0;
 }
 
 export function getConsent() {
@@ -139,6 +140,13 @@ export function setConsent(value: Consent) {
       if (stored !== null && !memory.has(k)) memory.set(k, stored);
     }
     memory.forEach((v, k) => storageSet(k, v));
+    try {
+      // the theme chosen before the consent lived only in this tab
+      const theme = sessionStorage.getItem("theme");
+      if (theme) storageSet("theme", theme);
+    } catch {
+      // blocked storage
+    }
   }
   if (value === "denied") clearSaved();
   consent = value;
