@@ -26,6 +26,9 @@ function joinObj(a: unknown, b: unknown, pick: (x: unknown, y: unknown) => unkno
 }
 const maxObj = (a: unknown, b: unknown) => joinObj(a, b, (x, y) => Math.max(num(x), num(y)));
 
+/** When a level was first passed: the earlier date of the two copies. */
+const minDates = (a: unknown, b: unknown) => joinObj(a, b, (x, y) => (String(x) < String(y) ? x : y));
+
 const RANK: Record<string, number> = { idle: 0, wrong: 1, correct: 2 };
 
 function session(a: Obj, b: Obj): Obj {
@@ -94,11 +97,12 @@ export function mergeValue(key: string, a: string, b: string): string {
         crystals: union(obj(x).crystals, obj(y).crystals),
         diary: union(obj(x).diary, obj(y).diary),
         stars: maxObj(obj(x).stars, obj(y).stars),
+        dates: minDates(obj(x).dates, obj(y).dates),
       });
     case "wdt:keys":
     case "wdt:logic":
     case "wdt:beacon":
-      return put({ ...obj(y), ...obj(x), intro: !!obj(x).intro || !!obj(y).intro, stars: maxObj(obj(x).stars, obj(y).stars) });
+      return put({ ...obj(y), ...obj(x), intro: !!obj(x).intro || !!obj(y).intro, stars: maxObj(obj(x).stars, obj(y).stars), dates: minDates(obj(x).dates, obj(y).dates) });
     case "wdt:achievements":
       return put({ ids: union(obj(x).ids, obj(y).ids), level: Math.max(num(obj(x).level), num(obj(y).level)) });
     case "wdt:streak":

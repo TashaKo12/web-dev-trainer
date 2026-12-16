@@ -21,7 +21,7 @@ export type TopicReport = {
   missionsTime: number;
 };
 
-export type Activity = { at: string; meta: TrainerMeta; label: string; ok: boolean; seconds: number };
+export type Activity = { at: string; meta: { title: string; path: string }; label: string; ok: boolean; seconds: number };
 
 function parse<T>(raw: string | null): T | null {
   if (!raw) return null;
@@ -56,14 +56,15 @@ export function readReports(get: Getter): TopicReport[] {
   });
 }
 
-export function buildActivity(reports: TopicReport[], limit = 10): Activity[] {
+export function buildActivity(reports: TopicReport[], limit = 10, more: Activity[] = []): Activity[] {
   return reports
-    .flatMap((r) => [
+    .flatMap<Activity>((r) => [
       ...r.dates.flatMap((d, i) =>
         d ? [{ at: d, meta: r.meta, label: `Уровень ${i + 1}`, ok: r.statuses[i] === "correct", seconds: r.levelTimes[i] ?? 0 }] : [],
       ),
       ...r.missionDates.flatMap((d, i) => (d ? [{ at: d, meta: r.meta, label: `Миссия ${i + 1}`, ok: true, seconds: 0 }] : [])),
     ])
+    .concat(more)
     .sort((a, b) => b.at.localeCompare(a.at))
     .slice(0, limit);
 }

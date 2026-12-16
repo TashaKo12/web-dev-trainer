@@ -110,7 +110,7 @@ export function resetDevice() {
     const keys: string[] = [];
     for (let i = 0; i < localStorage.length; i++) {
       const k = localStorage.key(i);
-      if (k && k !== "theme" && (k.startsWith("wdt:") || k.startsWith("theory-read:") || k.startsWith("slide:") || LEGACY_KEYS.includes(k))) keys.push(k);
+      if (k && k !== "theme" && (k.startsWith("wdt:") || k.startsWith("theory-read:") || k.startsWith("read-pause:") || k.startsWith("slide:") || LEGACY_KEYS.includes(k))) keys.push(k);
     }
     keys.forEach((k) => localStorage.removeItem(k));
     localStorage.removeItem("cloud-pending"); // the account waiting for approval goes with it

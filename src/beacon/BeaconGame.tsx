@@ -1,27 +1,32 @@
 import { useEffect, useMemo, useState, type KeyboardEvent } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
-import { BookOpen, Lightbulb, Lock, Play, RotateCcw, Star } from "lucide-react";
+import { BookOpen, Lightbulb, Play, RotateCcw, Star } from "lucide-react";
 import { readDraft, writeDraft } from "../lib/drafts";
 import { createStarStore } from "../lib/gameStars";
 import { emitPixel } from "../lib/pixelBus";
-import { TheoryCard, type GameTheory } from "../components/GameTheory";
+import { TheoryButton, TheoryCard, type GameTheory } from "../components/GameTheory";
 import { BoltFigure, Dialogue } from "../quest/Dialogue";
+import { LevelPath, PrizeSlot, SealedFinale, StationCard } from "../quest/StationParts";
 import { bayDone, useQuest } from "../quest/progress";
 import { BeaconBoard } from "./BeaconBoard";
 import { ALL_LEVELS, BEACON_INTRO, BEACON_OUTRO, DECKS, LANGUAGE_THEORY, type Deck } from "./data";
 import { initial, parse, parseGrid, run, type RunResult } from "./engine";
-import { CatalogBanner } from "../components/CatalogBanner";
+import { BannerFrame } from "../components/CatalogBanner";
 import { FitBox, FitDialog } from "../components/FitBox";
 import { useRoomBelow } from "../components/useRoomBelow";
 
-// Станция «Маяк»: the station map (decks of levels) and one level — write the code, run it, watch Pixel.
+// Станция «Маяк»: the station map, a deck with its path of levels (both look like the first station)
+// and one level — write the code, run it, watch Pixel.
 
 export const beaconStars = createStarStore("wdt:beacon", "beacon", () => ALL_LEVELS.map((l) => l.id));
 
 const FINALE_BAY = 7; // the Heart of the first station: the lighthouse is seen from there
 const STEP_MS = 340;
+const FINALE = DECKS[DECKS.length - 1];
+const LETTER_DECKS = DECKS.filter((d) => d !== FINALE);
 const deckDone = (stars: Record<string, number>, d: Deck) => d.levels.every((l) => (stars[l.id] ?? 0) > 0);
 const levelOpen = (stars: Record<string, number>, i: number) => i === 0 || (stars[ALL_LEVELS[i - 1].id] ?? 0) > 0;
+const deckOpen = (stars: Record<string, number>, d: Deck) => levelOpen(stars, ALL_LEVELS.indexOf(d.levels[0]));
 /** The goal for the second star: as many lines as the checked solution. */
 const BEST: Record<string, number> = Object.fromEntries(
   ALL_LEVELS.map((l) => {
@@ -51,30 +56,6 @@ function Locked({ text, to, label }: { text: string; to: string; label: string }
       <Link to={to} className="font-bold text-violet-600">
         {label} →
       </Link>
-    </div>
-  );
-}
-
-/** The lighthouse tower: one window per deck, its letter glows when the deck is repaired. */
-function Tower({ stars }: { stars: Record<string, number> }) {
-  const finale = deckDone(stars, DECKS[DECKS.length - 1]);
-  return (
-    <div className="flex flex-col items-center">
-      <div className={`mb-1 h-10 w-24 rounded-t-full ${finale ? "bg-[#fde047] shadow-[0_0_60px_20px_#facc15]" : "bg-[#334155]"}`} />
-      <div className="flex flex-col items-center gap-2 rounded-b-xl bg-gradient-to-b from-[#e2e8f0] to-[#94a3b8] px-5 py-3 [clip-path:polygon(18%_0,82%_0,100%_100%,0_100%)]">
-        {DECKS.filter((d) => d.letter).map((d) => {
-          const on = deckDone(stars, d);
-          return (
-            <span
-              key={d.id}
-              title={d.name}
-              className={`flex h-11 w-11 items-center justify-center rounded-lg text-2xl font-black ${on ? "bg-[#fde047] text-[#92400e] shadow-[0_0_18px_#facc15]" : "bg-[#1e293b] text-[#475569]"}`}
-            >
-              {on ? d.letter : "?"}
-            </span>
-          );
-        })}
-      </div>
     </div>
   );
 }
@@ -119,88 +100,140 @@ export function BeaconHome() {
     );
 
   const total = ALL_LEVELS.reduce((s, l) => s + (save.stars[l.id] ?? 0), 0);
-  const finaleDone = deckDone(save.stars, DECKS[DECKS.length - 1]);
+  const letters = LETTER_DECKS.filter((d) => deckDone(save.stars, d)).length;
+  const finaleOpen = deckOpen(save.stars, FINALE);
+  const finaleDone = deckDone(save.stars, FINALE);
+  const letterSlot = (d: Deck, size?: string) => (
+    <PrizeSlot key={d.id} color="#f59e0b" got={deckDone(save.stars, d)} size={size}>
+      {d.letter}
+    </PrizeSlot>
+  );
+  const deckCard = (d: Deck) => (
+    <StationCard
+      key={d.id}
+      to={`/beacon/${d.id}`}
+      emoji={d.emoji}
+      kicker={`Палуба ${d.id}`}
+      name={d.name}
+      text={deckDone(save.stars, d) ? `Починена! На башне горит «${d.letter}».` : d.about}
+      prize={letterSlot(d)}
+      lock={deckOpen(save.stars, d) ? null : `Сначала почини палубу ${d.id - 1}`}
+      passed={d.levels.filter((l) => (save.stars[l.id] ?? 0) > 0).length}
+      total={d.levels.length}
+    />
+  );
+
   return (
     <div>
-      <CatalogBanner
-        icon="🗼"
-        kicker="Тайна станции · вторая станция"
-        title="Станция «Маяк»"
-        note="Здесь нет блоков: пиши команды словами, зажигай лампы и носи батарейки. Почини все палубы — и маяк засветится."
-      />
-
-      <div className="mb-8 grid items-center gap-6 md:grid-cols-[auto_1fr]">
-        <Tower stars={save.stars} />
-        <div className="flex flex-col gap-3">
-          <p className="inline-flex w-fit items-center gap-1 rounded-full bg-white/90 px-4 py-2 text-sm font-extrabold text-slate-700 shadow-sm">
-            <Star className="h-4 w-4 text-amber-400" fill="currentColor" strokeWidth={1.5} /> {total} из {ALL_LEVELS.length * 3}
-          </p>
-          <div className="flex flex-wrap gap-2">
-            <button type="button" onClick={() => setScreen("lang")} className="inline-flex items-center gap-1.5 rounded-full border-2 border-violet-200 bg-white px-4 py-2 text-sm font-extrabold text-violet-600 hover:border-violet-400">
-              <BookOpen className="h-4 w-4" strokeWidth={2.4} /> Язык маяка: все команды
-            </button>
-            <button type="button" onClick={() => setScreen("story")} className="rounded-full px-4 py-2 text-sm font-bold text-slate-400 hover:text-violet-600">
-              Послушать историю ещё раз
-            </button>
-            {finaleDone && (
-              <button type="button" onClick={() => setScreen("outro")} className="rounded-full border-2 border-amber-300 bg-amber-50 px-4 py-2 text-sm font-extrabold text-amber-700">
-                🗼 Секрет маяка
-              </button>
-            )}
+      <BannerFrame>
+        <div className="flex items-center justify-center gap-5 px-6 py-6 text-white sm:gap-8 sm:py-9">
+          <span className="text-6xl sm:text-8xl" aria-hidden="true">
+            🗼
+          </span>
+          <div>
+            <p className="text-xs font-extrabold uppercase tracking-[0.2em] text-violet-100">Вторая станция</p>
+            <h1 className="text-3xl font-extrabold leading-tight sm:text-5xl">Станция «Маяк»</h1>
+            <p className="mt-2 text-sm font-semibold text-violet-100 sm:text-base">Пиши команды словами и зажги огни маяка.</p>
           </div>
         </div>
+      </BannerFrame>
+
+      <div className="mb-6 flex flex-wrap justify-center gap-2 text-sm font-extrabold">
+        <span className="rounded-full bg-white/90 px-4 py-2 text-slate-700 shadow-sm">
+          🔤 Буквы: {letters} из {LETTER_DECKS.length}
+        </span>
+        <span className="inline-flex items-center gap-1 rounded-full bg-white/90 px-4 py-2 text-slate-700 shadow-sm">
+          <Star className="h-4 w-4 text-amber-400" fill="currentColor" strokeWidth={1.5} /> {total} из {ALL_LEVELS.length * 3}
+        </span>
+        <button type="button" onClick={() => setScreen("lang")} className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-4 py-2 text-amber-800 shadow-sm hover:bg-amber-200">
+          <BookOpen className="h-4 w-4" strokeWidth={2.2} /> Язык маяка: все команды
+        </button>
       </div>
 
-      <div className="space-y-4">
-        {DECKS.map((deck) => {
-          const firstIndex = ALL_LEVELS.findIndex((l) => l.id === deck.levels[0].id);
-          const open = levelOpen(save.stars, firstIndex);
-          const done = deckDone(save.stars, deck);
-          return (
-            <section key={deck.id} className={`rounded-3xl border-2 p-5 ${open ? "border-white/70 bg-white/95 shadow-sm" : "border-slate-200 bg-white/60 opacity-70"}`}>
-              <div className="mb-3 flex flex-wrap items-center gap-3">
-                <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-indigo-100 text-2xl">{deck.emoji}</span>
-                <div className="min-w-0 flex-1">
-                  <p className="text-xs font-extrabold uppercase tracking-wide text-slate-400">{deck.letter ? `Палуба ${deck.id}` : "Финал"}</p>
-                  <h2 className="text-lg font-extrabold text-slate-800">{deck.name}</h2>
-                  <p className="text-sm text-slate-500">{deck.about}</p>
-                </div>
-                {deck.letter && <span className={`rounded-xl px-3 py-1 text-lg font-black ${done ? "bg-amber-100 text-amber-700" : "bg-slate-100 text-slate-400"}`}>{done ? deck.letter : "?"}</span>}
-                {!open && <Lock className="h-5 w-5 text-slate-400" strokeWidth={2.2} />}
-              </div>
-              <div className="flex flex-wrap gap-3">
-                {deck.levels.map((l) => {
-                  const i = ALL_LEVELS.findIndex((x) => x.id === l.id);
-                  const lo = levelOpen(save.stars, i);
-                  const st = save.stars[l.id] ?? 0;
-                  const inner = (
-                    <>
-                      <span
-                        className={`flex h-12 w-12 items-center justify-center rounded-full border-b-4 text-lg font-black ${
-                          !lo ? "border-slate-300 bg-slate-200 text-slate-400" : l.boss ? "border-amber-600 bg-gradient-to-br from-amber-300 to-orange-500 text-white" : "border-indigo-700 bg-gradient-to-br from-indigo-400 to-violet-500 text-white"
-                        } ${lo && st === 0 ? "ring-4 ring-amber-300 ring-offset-2" : ""}`}
-                      >
-                        {!lo ? "🔒" : l.boss ? "👑" : l.id.split("-")[1]}
-                      </span>
-                      <span className="max-w-[7rem] text-center text-xs font-bold leading-tight text-slate-600">{l.title}</span>
-                      <Stars n={st} size="h-3 w-3" />
-                    </>
-                  );
-                  return lo ? (
-                    <Link key={l.id} to={`/beacon/${l.id}`} className="flex flex-col items-center gap-1 transition hover:-translate-y-0.5">
-                      {inner}
-                    </Link>
-                  ) : (
-                    <div key={l.id} className="flex flex-col items-center gap-1" aria-disabled="true">
-                      {inner}
-                    </div>
-                  );
-                })}
-              </div>
-            </section>
-          );
-        })}
+      <div className="grid gap-4 sm:grid-cols-2">
+        {LETTER_DECKS.slice(0, 2).map(deckCard)}
+        <SealedFinale
+          className="sm:col-span-2"
+          to={`/beacon/${FINALE.id}`}
+          open={finaleOpen}
+          kicker={FINALE.name}
+          icon={finaleDone ? "🗼" : finaleOpen ? "🔓" : "🔒"}
+          left={LETTER_DECKS.slice(0, 2).map((d) => letterSlot(d, "h-9 w-9"))}
+          right={LETTER_DECKS.slice(2).map((d) => letterSlot(d, "h-9 w-9"))}
+          text={
+            finaleDone
+              ? "Маяк горит! Нажми, чтобы снова зажечь большой огонь или узнать секрет маяка."
+              : finaleOpen
+                ? "Все буквы горят! Нажми — и зажги большой огонь маяка."
+                : "Здесь спит большой огонь маяка. Он проснётся, когда загорятся все четыре буквы."
+          }
+        />
+        {LETTER_DECKS.slice(2).map(deckCard)}
       </div>
+
+      <div className="mt-8 flex justify-center">
+        <button type="button" onClick={() => setScreen("story")} className="rounded-full px-4 py-2 text-sm font-bold text-slate-400 hover:text-violet-600">
+          Посмотреть начало истории ещё раз
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** One deck: its theory (before the first level, later with the button) and the path of levels, like a bay of the first station. */
+function DeckPage({ deck }: { deck: Deck }) {
+  const save = beaconStars.use();
+  const quest = useQuest();
+  const [theory, setTheory] = useState(() => deck.levels.every((l) => !(save.stars[l.id] > 0)));
+  const finale = deck === FINALE;
+
+  if (!bayDone(quest, FINALE_BAY)) return <Locked text="Маяк откроется после первой станции." to="/quest" label="К первой станции" />;
+  if (!deckOpen(save.stars, deck))
+    return <Locked text={finale ? "Вершина откроется, когда загорятся все четыре буквы!" : `Палуба ещё закрыта. Сначала почини палубу ${deck.id - 1}!`} to="/beacon" label="На карту маяка" />;
+
+  const done = deckDone(save.stars, deck);
+  const heading = (
+    <div className="mb-8 text-center">
+      <p className="text-5xl">{deck.emoji}</p>
+      <p className="mt-2 text-sm font-extrabold uppercase tracking-wide text-violet-500">{finale ? "Финал" : `Палуба ${deck.id}`}</p>
+      <h1 className="text-3xl font-extrabold text-slate-800 dark:text-slate-100">{deck.name}</h1>
+    </div>
+  );
+  if (theory)
+    return (
+      <div>
+        {heading}
+        <TheoryCard theory={deck.theory} onDone={() => setTheory(false)} doneLabel="Понятно, к уровням!" />
+      </div>
+    );
+  return (
+    <div>
+      {heading}
+      <div className="-mt-4 mb-6 flex justify-center">
+        <TheoryButton onClick={() => setTheory(true)} />
+      </div>
+      {done && !finale && (
+        <p className="mx-auto mb-6 max-w-md rounded-2xl bg-emerald-50 p-3 text-center font-bold text-emerald-700">
+          Палуба починена — на башне горит «{deck.letter}»! Можно перепройти уровни и собрать все звёзды.
+        </p>
+      )}
+      {done && finale && (
+        <div className="mx-auto mb-6 flex max-w-md justify-center">
+          <Link to="/beacon" state={{ outro: true }} className="rounded-full bg-gradient-to-r from-amber-500 to-orange-500 px-5 py-2.5 font-extrabold text-white shadow">
+            🗼 Секрет маяка
+          </Link>
+        </div>
+      )}
+      <LevelPath
+        levels={deck.levels.map((l) => ({
+          id: l.id,
+          title: l.title,
+          boss: l.boss,
+          open: levelOpen(save.stars, ALL_LEVELS.indexOf(l)),
+          stars: save.stars[l.id] ?? 0,
+          to: `/beacon/${l.id}`,
+        }))}
+      />
     </div>
   );
 }
@@ -271,10 +304,11 @@ function CodeEditor({
   );
 }
 
-/** Every level gets a fresh screen. */
+/** "/beacon/2" is a deck, "/beacon/2-1" — a level. Each gets a fresh screen. */
 export function BeaconLevelPage() {
   const { level } = useParams();
-  return <LevelScreen key={level} />;
+  const deck = DECKS.find((d) => String(d.id) === level);
+  return deck ? <DeckPage key={level} deck={deck} /> : <LevelScreen key={level} />;
 }
 
 function LevelScreen() {
@@ -295,7 +329,7 @@ function LevelScreen() {
   const [mistakes, setMistakes] = useState(0); // runs stopped by a misspelled word
   const [hint, setHint] = useState(false);
   const [won, setWon] = useState<{ stars: number; count: number } | null>(null);
-  const [theory, setTheory] = useState<GameTheory | null>(() => (deck && level && deck.levels[0].id === level.id && !(save.stars[level.id] > 0) ? deck.theory : null));
+  const [theory, setTheory] = useState<GameTheory | null>(null);
 
   const playing = result !== null && shown < result.frames.length - 1;
 
@@ -498,10 +532,10 @@ function LevelScreen() {
               </button>
               <button
                 type="button"
-                onClick={() => (next ? navigate(`/beacon/${next.id}`) : navigate("/beacon", { state: { outro: true } }))}
+                onClick={() => (!next ? navigate("/beacon", { state: { outro: true } }) : navigate(deckFinished ? "/beacon" : `/beacon/${next.id}`))}
                 className="rounded-lg bg-[#4d16c9] hover:bg-[#4514b5] px-6 py-2.5 font-extrabold text-white shadow"
               >
-                {next ? "Следующий уровень →" : "Маяк горит! →"}
+                {!next ? "Маяк горит! →" : deckFinished ? "На карту маяка →" : "Следующий уровень →"}
               </button>
             </div>
         </FitDialog>

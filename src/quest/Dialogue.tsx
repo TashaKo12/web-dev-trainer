@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { ChevronRight, RadioTower } from "lucide-react";
 import { PixelFigure } from "../components/PixelBuddy";
+import { needsReading, READING_SECONDS, useReadingPause, waitLabel } from "../components/readingPause";
 import type { Line, Speaker } from "./data";
 
 // The story scenes: one line at a time, with the speaker's picture.
@@ -67,6 +68,15 @@ export function Dialogue({ lines, onDone, doneLabel = "Поехали!" }: { lin
   const line = lines[i];
   const last = i === lines.length - 1;
   const note = line.who === "note";
+  // a letter of the Creator is read without hurry; when it comes in several parts, they share the time
+  const parts = lines.filter((l) => l.who === "note").length;
+  const left = useReadingPause(note ? line.text : null, Math.max(10, Math.round(READING_SECONDS / Math.max(1, parts))));
+  function skip() {
+    // the scene can be skipped, but not a letter that has not been read yet
+    const letter = lines.findIndex((l, k) => k > i && l.who === "note" && needsReading(l.text));
+    if (letter < 0) onDone();
+    else setI(letter);
+  }
   return (
     <div className="mx-auto max-w-2xl">
       <div
@@ -90,18 +100,19 @@ export function Dialogue({ lines, onDone, doneLabel = "Поехали!" }: { lin
           ))}
         </div>
         <div className="flex gap-2">
-          {!last && (
-            <button type="button" onClick={onDone} className="rounded-full px-4 py-2 text-sm font-bold text-slate-400 hover:text-slate-600">
+          {!last && left === 0 && (
+            <button type="button" onClick={skip} className="rounded-full px-4 py-2 text-sm font-bold text-slate-400 hover:text-slate-600">
               Пропустить
             </button>
           )}
           <button
             type="button"
             onClick={() => (last ? onDone() : setI(i + 1))}
-            className="inline-flex items-center gap-1 rounded-lg bg-[#4d16c9] hover:bg-[#4514b5] px-6 py-2.5 text-base font-extrabold text-white shadow"
+            disabled={left > 0}
+            className="inline-flex items-center gap-1 rounded-lg bg-[#4d16c9] hover:bg-[#4514b5] px-6 py-2.5 text-base font-extrabold tabular-nums text-white shadow disabled:cursor-wait disabled:opacity-60"
           >
-            {last ? doneLabel : "Дальше"}
-            <ChevronRight className="h-5 w-5" strokeWidth={2.5} />
+            {left > 0 ? waitLabel(left) : last ? doneLabel : "Дальше"}
+            {left === 0 && <ChevronRight className="h-5 w-5" strokeWidth={2.5} />}
           </button>
         </div>
       </div>

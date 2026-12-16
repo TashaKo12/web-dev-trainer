@@ -7,7 +7,16 @@ import { isTeacher } from "./teacher";
 
 export const POINTS_PER_STAR = 5;
 
-export type StarSave = { intro: boolean; stars: Record<string, number> };
+export type StarSave = {
+  intro: boolean;
+  stars: Record<string, number>;
+  /** When a level was first passed (missing for the levels passed before dates were kept). */
+  dates?: Record<string, string>;
+};
+
+/** The date of the first pass stays; a level passed long ago does not get today's date. */
+export const withDate = (save: Pick<StarSave, "stars" | "dates">, levelId: string) =>
+  save.stars[levelId] ? (save.dates ?? {}) : { ...save.dates, [levelId]: new Date().toISOString() };
 
 export function createStarStore(storageKey: string, pointsPrefix: string, allLevelIds: () => string[]) {
   const read = (): StarSave => ({ intro: false, stars: {}, ...(loadJSON<StarSave>(storageKey) ?? {}) });
@@ -48,7 +57,7 @@ export function createStarStore(storageKey: string, pointsPrefix: string, allLev
     finish(levelId: string, stars: number) {
       if (isTeacher()) return;
       const best = Math.max(stars, state.stars[levelId] ?? 0);
-      commit({ ...state, stars: { ...state.stars, [levelId]: best } });
+      commit({ ...state, stars: { ...state.stars, [levelId]: best }, dates: withDate(state, levelId) });
       reportPoints(`${pointsPrefix}:${levelId}`, best * POINTS_PER_STAR);
     },
   };

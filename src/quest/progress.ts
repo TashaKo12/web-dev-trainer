@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { loadJSON, onProgressReplaced, reportPoints, saveJSON } from "../lib/storage";
 import { isTeacher } from "../lib/teacher";
+import { withDate } from "../lib/gameStars";
 import { BAYS, DIARY } from "./data";
 
 // What the player has done in the quest. Saved like the rest of the progress (and synced to the account).
@@ -15,6 +16,8 @@ export type QuestSave = {
   outro: number[];
   /** Best stars for each level. */
   stars: Record<string, number>;
+  /** When a level was first passed. */
+  dates?: Record<string, string>;
   /** Crystals picked up: "levelId:x,y". Every crystal counts once. */
   crystals: string[];
   /** Diary pages found (by level id). */
@@ -83,6 +86,7 @@ export function finishLevel(levelId: string, stars: number, picked: string[], di
   commit({
     ...state,
     stars: { ...state.stars, [levelId]: best },
+    dates: withDate(state, levelId),
     crystals: [...state.crystals, ...fresh],
     diary: diaryFound && !state.diary.includes(levelId) ? [...state.diary, levelId] : state.diary,
   });

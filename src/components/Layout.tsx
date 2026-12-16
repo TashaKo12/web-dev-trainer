@@ -9,6 +9,7 @@ import { PointsBadge } from "./PointsBadge";
 import { AccountButton } from "./AccountButton";
 import { ApprovalGate, SignInGate } from "./SignInGate";
 import { CourseClosedGate, StageDialog } from "./StageDialog";
+import { gameTimeOfPath } from "../lib/gameReports";
 import { courseOfPath, isFree } from "../lib/courses";
 import { HUB_URL } from "../lib/cloudConfig";
 import { PixelBuddy } from "./PixelBuddy";
@@ -62,13 +63,15 @@ export function Layout() {
   const courseOpen = useCourseOpen();
   const closed = !waiting && !courseOpen(course);
   useEffect(() => {
-    setTimeTopic(locked || waiting || closed ? null : (trainers.find((t) => t.path === pathname)?.id ?? null));
+    setTimeTopic(locked || waiting || closed ? null : (trainers.find((t) => t.path === pathname)?.id ?? gameTimeOfPath(pathname)));
   }, [pathname, locked, waiting, closed]);
   const quest = pathname.match(/^\/quest\/(\d+)(\/\d+)?$/);
   // a level of the logic or keyboard game: "/logic/2", "/keys/5"
   const game = pathname.match(/^\/(logic|keys|beacon|studio)\/[\w-]+$/);
+  // "/beacon/2" is a deck with its levels, "/beacon/2-1" — a level
+  const beaconDeck = /^\/beacon\/\d+$/.test(pathname);
   // a level is played on one screen: no footer under it, so the page does not scroll
-  const level = !!quest?.[2] || (!!game && game[1] !== "studio");
+  const level = !!quest?.[2] || (!!game && game[1] !== "studio" && !beaconDeck);
   // before the children measure themselves: the root size depends on it
   useLayoutEffect(() => {
     document.documentElement.toggleAttribute("data-level", level);
@@ -93,7 +96,9 @@ export function Layout() {
             ? game[1] === "logic"
               ? { to: "/logic", label: "Карта острова" }
               : game[1] === "beacon"
-                ? { to: "/beacon", label: "Карта маяка" }
+                ? beaconDeck
+                  ? { to: "/beacon", label: "Карта маяка" }
+                  : { to: pathname.replace(/-\d+$/, ""), label: "Уровни палубы" }
                 : game[1] === "studio"
                   ? { to: "/studio", label: "Мои игры" }
                 : { to: "/keys", label: "Все уровни" }

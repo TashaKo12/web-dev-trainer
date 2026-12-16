@@ -1,15 +1,14 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { BookOpen, Lock, Star, X } from "lucide-react";
+import { BookOpen, Star, X } from "lucide-react";
 import { BAYS, DIARY, HEART, PROLOGUE, STATION_BAYS } from "./data";
 import { Dialogue } from "./Dialogue";
 import { PixelFigure } from "../components/PixelBuddy";
 import { bayDone, bayOpen, markPrologue, useQuest } from "./progress";
 import { CatalogBanner } from "../components/CatalogBanner";
+import { PrizeSlot, SealedFinale, StationCard } from "./StationParts";
 
 // «Тайна станции»: the station map is the main menu of the quest.
-
-const CARD = "relative overflow-hidden rounded-3xl border-2 p-4 text-left transition sm:p-5";
 
 /** The invitation to the quest on the home page. */
 export function QuestBanner() {
@@ -24,17 +23,6 @@ export function QuestBanner() {
       </span>
       <span className="relative hidden text-3xl sm:block">→</span>
     </Link>
-  );
-}
-
-function KeySlot({ color, got, size = "h-7 w-7" }: { color: string; got: boolean; size?: string }) {
-  return (
-    <span
-      className={`inline-flex ${size} items-center justify-center rounded-full border-2 text-sm ${got ? "border-white shadow-[0_0_12px_currentColor]" : "border-dashed border-slate-300 bg-slate-100"}`}
-      style={got ? { background: color, color } : undefined}
-    >
-      {got ? <span className="text-white">🔑</span> : null}
-    </span>
   );
 }
 
@@ -65,48 +53,25 @@ export function QuestHome() {
   const heartOpen = bayOpen(save, HEART.id);
   const heartDone = bayDone(save, HEART.id);
 
-  const bayCard = (b: (typeof bays)[number]) => {
-    const playable = b.levels.length > 0;
-    const open = playable && bayOpen(save, b.id);
-    const done = playable && bayDone(save, b.id);
-    const passed = b.levels.filter((l) => (save.stars[l.id] ?? 0) > 0).length;
-    const inner = (
-      <>
-        <div className="mb-2 flex items-start justify-between gap-2">
-          <span className="text-4xl">{b.emoji}</span>
-          <KeySlot color={b.key.color} got={done} />
-        </div>
-        <p className="text-xs font-extrabold uppercase tracking-wide text-slate-400">Отсек {b.id}</p>
-        <h3 className="text-lg font-extrabold leading-tight text-slate-800">{b.name}</h3>
-        <p className="mt-1 text-sm text-slate-500">{done ? `Починен! ${b.key.name} у тебя.` : b.trouble}</p>
-        <div className="mt-3 text-sm font-bold">
-          {!playable ? (
-            <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-1 text-slate-400">
-              <Lock className="h-3.5 w-3.5" strokeWidth={2.5} /> Скоро
-            </span>
-          ) : !open ? (
-            <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-1 text-slate-400">
-              <Lock className="h-3.5 w-3.5" strokeWidth={2.5} /> Сначала почини отсек {b.id - 1}
-            </span>
-          ) : (
-            <span className="text-violet-600">
-              {passed} из {b.levels.length} уровней {done ? "✓" : "→"}
-            </span>
-          )}
-        </div>
-      </>
-    );
-    return open ? (
-      <Link key={b.id} to={`/quest/${b.id}`} className={`${CARD} border-violet-200 bg-white/95 shadow-sm hover:-translate-y-1 hover:border-violet-400`}>
-        {!done && passed === 0 && <span className="absolute right-3 top-14 rounded-full bg-amber-400 px-2 py-0.5 text-xs font-extrabold text-white">Новое!</span>}
-        {inner}
-      </Link>
-    ) : (
-      <div key={b.id} className={`${CARD} border-slate-200 bg-white/60 opacity-70`} aria-disabled="true">
-        {inner}
-      </div>
-    );
-  };
+  const keySlot = (b: (typeof bays)[number], size?: string) => (
+    <PrizeSlot key={b.id} color={b.key.color} got={bayDone(save, b.id)} size={size}>
+      🔑
+    </PrizeSlot>
+  );
+  const bayCard = (b: (typeof bays)[number]) => (
+    <StationCard
+      key={b.id}
+      to={`/quest/${b.id}`}
+      emoji={b.emoji}
+      kicker={`Отсек ${b.id}`}
+      name={b.name}
+      text={bayDone(save, b.id) ? `Починен! ${b.key.name} у тебя.` : b.trouble}
+      prize={keySlot(b)}
+      lock={bayOpen(save, b.id) ? null : `Сначала почини отсек ${b.id - 1}`}
+      passed={b.levels.filter((l) => (save.stars[l.id] ?? 0) > 0).length}
+      total={b.levels.length}
+    />
+  );
 
   return (
     <div>
@@ -132,39 +97,22 @@ export function QuestHome() {
         {bays.slice(0, 3).map(bayCard)}
 
         {/* the Heart of the Station: opens with all six keys */}
-        <Link
-          to={heartOpen ? `/quest/${HEART.id}` : "/quest"}
-          onClick={(e) => !heartOpen && e.preventDefault()}
-          aria-disabled={!heartOpen}
-          className={`relative block overflow-hidden rounded-3xl border-2 border-indigo-300 bg-gradient-to-br from-indigo-950 via-violet-900 to-fuchsia-900 p-5 text-center text-white sm:col-span-3 ${
-            heartOpen ? "cursor-pointer shadow-[0_0_40px_rgb(236_72_153/0.45)] transition hover:-translate-y-1" : "cursor-default"
-          }`}
-        >
-          <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_40%,rgb(255_255_255/0.18),transparent_60%)]" />
-          <p className="relative text-xs font-extrabold uppercase tracking-[0.2em] text-violet-200">Сердце станции</p>
-          <div className="relative my-3 flex items-center justify-center gap-2 sm:gap-3">
-            {STATION_BAYS.slice(0, 3).map((b) => (
-              <KeySlot key={b.id} color={b.key.color} got={bayDone(save, b.id)} size="h-9 w-9" />
-            ))}
-            <span
-              className={`mx-1 flex h-16 w-16 items-center justify-center rounded-2xl border-2 text-3xl ${
-                heartOpen ? "animate-pulse border-pink-300 bg-pink-500/30" : "border-violet-300/60 bg-white/10"
-              }`}
-            >
-              {heartDone ? "💜" : heartOpen ? "🔓" : "🔒"}
-            </span>
-            {STATION_BAYS.slice(3, 6).map((b) => (
-              <KeySlot key={b.id} color={b.key.color} got={bayDone(save, b.id)} size="h-9 w-9" />
-            ))}
-          </div>
-          <p className="relative text-sm text-violet-100">
-            {heartDone
+        <SealedFinale
+          className="sm:col-span-3"
+          to={`/quest/${HEART.id}`}
+          open={heartOpen}
+          kicker="Сердце станции"
+          icon={heartDone ? "💜" : heartOpen ? "🔓" : "🔒"}
+          left={STATION_BAYS.slice(0, 3).map((b) => keySlot(b, "h-9 w-9"))}
+          right={STATION_BAYS.slice(3, 6).map((b) => keySlot(b, "h-9 w-9"))}
+          text={
+            heartDone
               ? "Сердце станции открыто! Нажми, чтобы снова увидеть секрет и свой диплом."
               : heartOpen
                 ? "Все шесть ключей собраны! Нажми — и открой Сердце станции."
-                : "Здесь Создательница спрятала самое важное. Дверь откроют шесть ключей."}
-          </p>
-        </Link>
+                : "Здесь Создательница спрятала самое важное. Дверь откроют шесть ключей."
+          }
+        />
 
         {bays.slice(3).map(bayCard)}
       </div>

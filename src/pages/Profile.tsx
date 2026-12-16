@@ -9,6 +9,8 @@ import { type TrainerMeta } from "../trainers/registry";
 import { loadItem, useConsent, useTotalPoints } from "../lib/storage";
 import { buildActivity, formatDate, formatDuration, readReports, type Activity, type TopicReport } from "../lib/reports";
 import { applyRestoreCode, makeRestoreCode } from "../lib/backup";
+import { GameProgress } from "../components/GameProgress";
+import { gameActivity, gameStarted, readGames } from "../lib/gameReports";
 import { CatalogBanner } from "../components/CatalogBanner";
 import { MyTeacher } from "../components/MyTeacher";
 
@@ -325,15 +327,16 @@ export function Profile() {
   const courseOpen = useCourseOpen();
   // topics of closed courses are hidden, except the ones the student has already worked on: it is their progress
   const reports = all.filter((r) => courseOpen(courseOfPath(r.meta.path)) || r.lastAt || r.missionsDone > 0 || r.time > 0);
+  const games = useMemo(() => readGames(loadItem), [total]).filter((g) => courseOpen(g.game.course) || gameStarted(g));
   const [showAll, setShowAll] = useState(false);
 
   const started = reports.filter((r) => r.lastAt || r.missionsDone > 0 || r.time > 0);
-  const solvedLevels = reports.reduce((a, r) => a + r.solved, 0);
-  const allLevels = reports.reduce((a, r) => a + r.statuses.length, 0);
+  const solvedLevels = reports.reduce((a, r) => a + r.solved, 0) + games.reduce((a, g) => a + g.passed, 0);
+  const allLevels = reports.reduce((a, r) => a + r.statuses.length, 0) + games.reduce((a, g) => a + g.total, 0);
   const missionsDone = reports.reduce((a, r) => a + r.missionsDone, 0);
 
-  const activity: Activity[] = buildActivity(reports);
-  const timeTotal = reports.reduce((a, r) => a + r.time, 0);
+  const activity: Activity[] = buildActivity(reports, 10, gameActivity(games));
+  const timeTotal = [...reports, ...games].reduce((a, r) => a + r.time, 0);
 
   const lastAt = activity[0]?.at ?? null;
   const visible = showAll ? reports : started;
@@ -395,30 +398,39 @@ export function Profile() {
         )}
       </div>
 
-      <div className={CARD}>
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-xl font-extrabold text-slate-800">Темы</h2>
-          <button type="button" onClick={() => setShowAll((s) => !s)} className="text-sm font-bold text-indigo-600">
-            {showAll ? "Только начатые" : `Показать все (${reports.length})`}
-          </button>
+      {games.length > 0 && (
+        <div className={CARD}>
+          <h2 className="mb-4 text-xl font-extrabold text-slate-800">Игры 1 ступени</h2>
+          <GameProgress reports={games} />
         </div>
-        {sections.length === 0 ? (
-          <p className="text-sm text-slate-500">Ни одна тема пока не начата.</p>
-        ) : (
-          <div className="space-y-6">
-            {sections.map((s) => (
-              <div key={s.key}>
-                <p className="mb-2 text-xs font-bold uppercase tracking-wide text-slate-400">{SECTION_TITLES[s.key]}</p>
-                <div className="space-y-2">
-                  {s.items.map((r) => (
-                    <TopicRow key={r.meta.id} report={r} />
-                  ))}
-                </div>
-              </div>
-            ))}
+      )}
+
+      {reports.length > 0 && (
+        <div className={CARD}>
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-xl font-extrabold text-slate-800">Темы</h2>
+            <button type="button" onClick={() => setShowAll((s) => !s)} className="text-sm font-bold text-indigo-600">
+              {showAll ? "Только начатые" : `Показать все (${reports.length})`}
+            </button>
           </div>
-        )}
-      </div>
+          {sections.length === 0 ? (
+            <p className="text-sm text-slate-500">Ни одна тема пока не начата.</p>
+          ) : (
+            <div className="space-y-6">
+              {sections.map((s) => (
+                <div key={s.key}>
+                  <p className="mb-2 text-xs font-bold uppercase tracking-wide text-slate-400">{SECTION_TITLES[s.key]}</p>
+                  <div className="space-y-2">
+                    {s.items.map((r) => (
+                      <TopicRow key={r.meta.id} report={r} />
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* the teacher has no participant code: the code cards are for students only */}
       {!getAdminSession() && (

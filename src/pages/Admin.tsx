@@ -4,6 +4,8 @@ import { CalendarClock, Check, AlertTriangle, ChevronDown, Clock, Copy, Crown, D
 import { cloudAvailable, getAdminSession, rpc, setAdminSession } from "../lib/cloud";
 import { HUB_URL } from "../lib/cloudConfig";
 import { buildActivity, formatDate, formatDuration, readReports, totalPoints, type TopicReport } from "../lib/reports";
+import { gameActivity, GAMES, gameStarted, readGames, type GameReport } from "../lib/gameReports";
+import { GameProgress } from "../components/GameProgress";
 import { markKey, withMarks, type Marks } from "../lib/marks";
 import { describeTask, MISTAKES_KEY } from "../lib/mistakes";
 import { trainers } from "../trainers/registry";
@@ -48,6 +50,8 @@ type Participant = {
   row: Row;
   label: string;
   reports: TopicReport[];
+  /** the games of the first stage */
+  games: GameReport[];
   points: number;
   solved: number;
   time: number;
@@ -68,16 +72,18 @@ function toParticipant(row: Row, teachers: Teacher[]): Participant {
   const data = withMarks(row.data ?? {}, row.marks);
   const get = (k: string) => (typeof data[k] === "string" ? data[k] : null);
   const reports = readReports(get);
-  const lastAt = reports.map((r) => r.lastAt).filter((d): d is string => !!d).sort().pop() ?? row.updated_at;
+  const games = readGames(get);
+  const lastAt = [...reports, ...games].map((r) => r.lastAt).filter((d): d is string => !!d).sort().pop() ?? row.updated_at;
   return {
     marks: row.marks ?? {},
     teacher: teachers.find((t) => t.id === row.teacher_id)?.name ?? null,
     row,
     label: row.name ? `${row.name} ${row.surname3 ?? ""}.` : "Без имени",
     reports,
+    games,
     points: totalPoints(get),
-    solved: reports.reduce((a, r) => a + r.solved, 0),
-    time: reports.reduce((a, r) => a + r.time, 0),
+    solved: reports.reduce((a, r) => a + r.solved, 0) + games.reduce((a, g) => a + g.passed, 0),
+    time: [...reports, ...games].reduce((a, r) => a + r.time, 0),
     lastAt,
   };
 }
@@ -480,7 +486,9 @@ function MarkAnyTopic({ p, actions }: { p: Participant; actions: Actions }) {
 
 function ParticipantDetail({ p, actions }: { p: Participant; actions: Actions }) {
   const started = p.reports.filter((r) => r.lastAt || r.time > 0 || r.missionsDone > 0);
-  const activity = buildActivity(p.reports, 15);
+  const activity = buildActivity(p.reports, 15, gameActivity(p.games));
+  // the games the student has started and the ones open to them
+  const games = p.games.filter((g) => gameStarted(g) || p.row.courses?.includes(g.game.course));
 
   return (
     <div className="space-y-5 border-t border-slate-200 p-4 text-sm">
@@ -495,10 +503,17 @@ function ParticipantDetail({ p, actions }: { p: Participant; actions: Actions })
       <Access key={`${p.row.stage}-${(p.row.courses ?? []).join()}`} p={p} actions={actions} />
       <Requests p={p} actions={actions} />
 
+      {games.length > 0 && (
+        <div>
+          <p className="mb-2 font-extrabold text-slate-800">Игры 1 ступени</p>
+          <GameProgress reports={games} />
+        </div>
+      )}
+
       <div>
         <p className="mb-2 font-extrabold text-slate-800">Последние задания</p>
         {activity.length === 0 ? (
-          <p className="text-slate-500">Пока ни одного решённого задания.</p>
+          <p className="text-slate-500">{p.solved ? "Здесь появятся следующие пройденные уровни, с датой." : "Пока ни одного решённого задания."}</p>
         ) : (
           <ul className="space-y-1.5">
             {activity.map((a, i) => (
@@ -827,6 +842,13 @@ function Dashboard({ data, onRefresh, busy, actions }: { data: Overview; onRefre
     })
     .filter((t) => t.count > 0);
 
+  const games = GAMES.map((game, i) => {
+    const rs = people.map((p) => p.games[i]).filter(gameStarted);
+    const avg = (f: (g: GameReport) => number) => (rs.length ? rs.reduce((a, g) => a + f(g), 0) / rs.length : 0);
+    return { meta: game, count: rs.length, finished: rs.filter((g) => g.passed === g.total).length, avgSolved: avg((g) => g.passed / g.total), avgTime: avg((g) => g.time) };
+  }).filter((t) => t.count > 0);
+  const summary = [...games, ...topics];
+
   const q = query.trim().toLowerCase();
   const shown = q
     ? people.filter((p) => p.label.toLowerCase().includes(q) || p.row.code.toLowerCase().includes(normalize(q).toLowerCase()))
@@ -898,7 +920,7 @@ function Dashboard({ data, onRefresh, busy, actions }: { data: Overview; onRefre
 
       <div className={CARD}>
         <h2 className="mb-4 text-xl font-extrabold text-slate-800">Сводка по темам</h2>
-        {topics.length === 0 ? (
+        {summary.length === 0 ? (
           <p className="text-sm text-slate-500">Участники ещё не начали ни одной темы.</p>
         ) : (
           <div className="space-y-2 text-sm">
@@ -909,7 +931,7 @@ function Dashboard({ data, onRefresh, busy, actions }: { data: Overview; onRefre
               <span>Средний результат</span>
               <span>Среднее время</span>
             </div>
-            {topics.map((t) => (
+            {summary.map((t) => (
               <div key={t.meta.id} className="grid grid-cols-2 gap-x-3 gap-y-1 rounded-2xl bg-slate-50 p-3 md:grid-cols-[1fr_7rem_7rem_8rem_8rem]">
                 <span className="col-span-2 font-bold text-slate-800 md:col-span-1">{t.meta.title}</span>
                 <span className="text-slate-600"><span className="md:hidden">Начали: </span>{t.count}</span>

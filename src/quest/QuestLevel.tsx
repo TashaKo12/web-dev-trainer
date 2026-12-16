@@ -4,6 +4,7 @@ import { Footprints, Lightbulb, Play, RotateCcw, Star, Trash2, Undo2 } from "luc
 import { readDraft, writeDraft } from "../lib/drafts";
 import { FitBox, FitDialog } from "../components/FitBox";
 import { useListRoom } from "../components/useRoomBelow";
+import { useReadingPause, waitLabel } from "../components/readingPause";
 import { BAYS, DIARY, mapsOf } from "./data";
 import {
   bestLength,
@@ -125,6 +126,8 @@ function LevelScreen() {
   const [playing, setPlaying] = useState(false);
   const [hint, setHint] = useState(false);
   const [won, setWon] = useState<{ stars: number; short: boolean; all: boolean; fresh: number; diary: boolean; count: number } | null>(null);
+  // a page of the diary is found: time to read it before going on
+  const letterLeft = useReadingPause((won?.diary && level && DIARY[level.id]?.text) || null);
   const timer = useRef<ReturnType<typeof setTimeout>>();
 
   useEffect(() => {
@@ -545,12 +548,13 @@ function LevelScreen() {
                   setWon(null);
                   stop();
                 }}
-                className="rounded-full border-2 border-slate-200 px-5 py-2.5 font-bold text-slate-600"
+                disabled={letterLeft > 0}
+                className="rounded-full border-2 border-slate-200 px-5 py-2.5 font-bold text-slate-600 disabled:opacity-40"
               >
                 Ещё раз
               </button>
-              <button type="button" onClick={() => navigate(nextLevel)} className="rounded-lg bg-[#4d16c9] hover:bg-[#4514b5] px-6 py-2.5 font-extrabold text-white shadow">
-                {index + 1 < bay.levels.length ? "Следующий уровень →" : bay.finale ? "Открыть Сердце! →" : "Чиним отсек! →"}
+              <button type="button" onClick={() => navigate(nextLevel)} disabled={letterLeft > 0} className="rounded-lg bg-[#4d16c9] hover:bg-[#4514b5] px-6 py-2.5 font-extrabold tabular-nums text-white shadow disabled:cursor-wait disabled:opacity-60">
+                {letterLeft > 0 ? waitLabel(letterLeft) : index + 1 < bay.levels.length ? "Следующий уровень →" : bay.finale ? "Открыть Сердце! →" : "Чиним отсек! →"}
               </button>
             </div>
         </FitDialog>
