@@ -1,18 +1,28 @@
-import type { End, Kind, Part, Setup, Wire } from "./circuit";
+import { freeColor, type End, type Kind, type Part, type Setup, type Wire } from "./circuit";
 
 // The reference book of «Искра»: how to join a circuit, why a lamp shines and what every part does.
-// Every topic has a live circuit the child can touch.
+// Every topic has a circuit that shows itself, like a looped film: wires are drawn, switches are pressed, every step is explained.
 
+/** One step of the show: what is said and what happens on the board (nothing — just look). */
+export type Act = {
+  say: string;
+  wire?: [End, End];
+  cut?: [End, End];
+  /** A switch or a button: pressed (true) or let go. */
+  press?: [string, boolean];
+  cells?: Record<string, number>;
+  ohms?: Record<string, number>;
+  /** A thing for the empty place. */
+  item?: [string, string];
+  /** An output of the controller. */
+  pin?: ["1" | "2", boolean];
+};
 export type Demo = {
   parts: Part[];
+  /** Wires that are there from the beginning. */
   wires?: [End, End][];
   broken?: [End, End][];
-  set?: Partial<Pick<Setup, "cells" | "ohms" | "items" | "closed">>;
-  tray?: string[];
-  /** Outputs of the controller the child can switch on by hand. */
-  pins?: ("1" | "2")[];
-  /** What to try. */
-  task: string;
+  acts: Act[];
 };
 export type Topic = {
   id: string;
@@ -45,7 +55,16 @@ export const TOPICS: Topic[] = [
       "Собирай цепь как хоровод. Каждая деталь держит за руку соседа с двух сторон, и круг замыкается у батарейки.",
     ],
     steps: ["Начни с батарейки: веди провод от её плюса.", "Дойди до первой детали и подключи один её конец.", "От второго конца веди провод к следующей детали.", "Последний провод верни к минусу батарейки.", "Проведи по цепи пальцем: получился полный круг без разрывов?"],
-    demo: { parts: [bat(), lamp()], task: "Соедини лампу с батарейкой двумя проводами. Потом нажми на любой провод: он исчезнет, и лампа погаснет." },
+    demo: {
+      parts: [bat(), lamp()],
+      acts: [
+        { say: "Вот батарейка и лампа. Пока они не соединены, ничего не горит." },
+        { say: "Ведём провод от плюса батарейки к лампе.", wire: ["bat.b", "eye.b"] },
+        { say: "От второго конца лампы ведём провод к минусу.", wire: ["eye.a", "bat.a"] },
+        { say: "Круг замкнулся, и лампа загорелась!" },
+        { say: "Убираем один провод. Круг разорван, и лампа гаснет.", cut: ["bat.b", "eye.b"] },
+      ],
+    },
   },
   {
     id: "lamp",
@@ -60,7 +79,15 @@ export const TOPICS: Topic[] = [
     ],
     steps: ["Подключи оба конца лампы: один к плюсу, другой к минусу.", "Плюс и минус у лампы можно менять местами, ей всё равно."],
     careful: "Настоящая лампа такого типа сильно нагревается. Не трогай её, пока горит.",
-    demo: { parts: [bat({ adjust: true }), lamp({ need: 6 })], wires: [["eye.a", "bat.a"], ["eye.b", "bat.b"]], task: "Эта лампа сделана на 6 вольт. Меняй батарейку: 3 В — тускло, 6 В — ярко, 9 В — сгорит." },
+    demo: {
+      parts: [bat(), lamp({ need: 6 })],
+      wires: [["eye.a", "bat.a"], ["eye.b", "bat.b"]],
+      acts: [
+        { say: "Лампе нужно 6 вольт, а приходит 3. Нить тёплая, но светит тускло." },
+        { say: "Даём 6 вольт. Нить раскалилась, и лампа горит ярко!", cells: { bat: 2 } },
+        { say: "Даём 9 вольт. Это слишком много: нить перегорела.", cells: { bat: 3 } },
+      ],
+    },
   },
   {
     id: "battery",
@@ -75,7 +102,15 @@ export const TOPICS: Topic[] = [
     ],
     steps: ["Из плюса ток выходит, в минус возвращается.", "К одному концу можно подключить сразу несколько проводов."],
     careful: "Не разбирай батарейки и не бросай их в мусорное ведро. Севшие сдают в специальные коробки.",
-    demo: { parts: [bat(), lamp()], wires: [["eye.a", "bat.a"], ["eye.b", "bat.b"]], task: "Посмотри на искры: они бегут от плюса через лампу к минусу." },
+    demo: {
+      parts: [bat(), lamp()],
+      acts: [
+        { say: "У батарейки два конца: плюс справа и минус слева." },
+        { say: "Из плюса ток выходит. Соединяем его с лампой.", wire: ["bat.b", "eye.b"] },
+        { say: "В минус ток возвращается.", wire: ["eye.a", "bat.a"] },
+        { say: "Смотри на искры: они бегут от плюса через лампу к минусу." },
+      ],
+    },
   },
   {
     id: "switch",
@@ -90,7 +125,17 @@ export const TOPICS: Topic[] = [
     ],
     steps: ["Разорви круг в одном месте.", "Вставь туда выключатель: один провод к одному концу, второй — к другому."],
     careful: "Не подключай выключатель одним к плюсу, другим к минусу, без лампы. Включишь — и получится короткое замыкание!",
-    demo: { parts: [bat(), lamp(), sw], wires: [["eye.a", "bat.a"], ["bat.b", "sw.b"], ["sw.a", "eye.b"]], task: "Нажимай на выключатель и смотри, как искры останавливаются сразу во всём круге." },
+    demo: {
+      parts: [bat(), lamp(), sw],
+      wires: [["eye.a", "bat.a"]],
+      acts: [
+        { say: "Ставим выключатель в круг. Провод от плюса идёт к нему.", wire: ["bat.b", "sw.b"] },
+        { say: "От выключателя ведём провод к лампе.", wire: ["sw.a", "eye.b"] },
+        { say: "Выключатель разомкнут: внутри разрыв, и ток не идёт." },
+        { say: "Включаем! Мостик опустился, и ток побежал.", press: ["sw", true] },
+        { say: "Выключаем. Искры остановились сразу во всём круге.", press: ["sw", false] },
+      ],
+    },
   },
   {
     id: "short",
@@ -104,7 +149,16 @@ export const TOPICS: Topic[] = [
     ],
     steps: ["На каждом пути от плюса к минусу должна стоять деталь, которая работает: лампа, мотор или пищалка.", "Одного выключателя или кнопки на пути мало."],
     careful: "В игре это безопасно. С настоящей батарейкой так не делай: можно обжечься.",
-    demo: { parts: [bat(), lamp()], wires: [["eye.a", "bat.a"], ["eye.b", "bat.b"]], task: "Соедини плюс и минус батарейки ещё одним проводом и посмотри, что случится. Потом убери его." },
+    demo: {
+      parts: [bat(), lamp()],
+      wires: [["eye.a", "bat.a"], ["eye.b", "bat.b"]],
+      acts: [
+        { say: "Всё правильно: ток идёт через лампу, и она горит." },
+        { say: "А если соединить плюс и минус напрямую?", wire: ["bat.a", "bat.b"] },
+        { say: "Короткое замыкание! Весь ток бежит мимо лампы, батарейка раскаляется." },
+        { say: "Убираем лишний провод, и всё снова работает.", cut: ["bat.a", "bat.b"] },
+      ],
+    },
   },
   {
     id: "materials",
@@ -121,8 +175,13 @@ export const TOPICS: Topic[] = [
     demo: {
       parts: [bat(), lamp(), { id: "gap", kind: "slot", name: "пустое место", x: 8.4, y: 3.1, vertical: true }],
       wires: [["eye.a", "bat.a"], ["bat.b", "gap.b"], ["gap.a", "eye.b"]],
-      tray: ["key", "spoon", "coin", "wood", "duck", "brick"],
-      task: "Клади в пустое место разные предметы. С какими лампа загорится?",
+      acts: [
+        { say: "В цепи дырка, поэтому лампа не горит. Чем её закрыть?" },
+        { say: "Железный ключ. Металл пропускает ток, и лампа горит!", item: ["gap", "key"] },
+        { say: "Резиновая утка. Резина ток не пропускает.", item: ["gap", "duck"] },
+        { say: "Монета. Это металл, и лампа снова горит.", item: ["gap", "coin"] },
+        { say: "Деревяшка. Дерево ток не пропускает.", item: ["gap", "wood"] },
+      ],
     },
   },
   {
@@ -136,7 +195,16 @@ export const TOPICS: Topic[] = [
       "Выключатель запоминает своё положение, а кнопка нет. Поэтому свет в комнате включают выключателем, а в дверь звонят кнопкой.",
     ],
     steps: ["Подключай кнопку так же, как выключатель: в разрыв круга."],
-    demo: { parts: [bat(), lamp(), { id: "btn", kind: "button", name: "кнопка", x: 8.6, y: 3.1, vertical: true }], wires: [["eye.a", "bat.a"], ["bat.b", "btn.b"], ["btn.a", "eye.b"]], task: "Нажми на кнопку и подержи, а потом отпусти." },
+    demo: {
+      parts: [bat(), lamp(), { id: "btn", kind: "button", name: "кнопка", x: 8.6, y: 3.1, vertical: true }],
+      wires: [["eye.a", "bat.a"]],
+      acts: [
+        { say: "Кнопку ставим в круг, как выключатель. Сначала провод от плюса.", wire: ["bat.b", "btn.b"] },
+        { say: "И провод от кнопки к лампе.", wire: ["btn.a", "eye.b"] },
+        { say: "Нажали и держим: круг замкнут, лампа горит.", press: ["btn", true] },
+        { say: "Отпустили: пружинка подняла кнопку, и лампа погасла.", press: ["btn", false] },
+      ],
+    },
   },
   {
     id: "buzzer",
@@ -146,7 +214,16 @@ export const TOPICS: Topic[] = [
     kinds: ["buzzer"],
     text: ["Внутри пищалки тонкая пластинка. Ток заставляет её очень быстро дрожать. Дрожит пластинка — дрожит воздух, и мы слышим звук.", "Так же работают колонки и наушники: ток управляет дрожанием, а ухо слышит музыку."],
     steps: ["Подключи оба конца в круг, как лампу."],
-    demo: { parts: [bat(), { id: "beep", kind: "buzzer", name: "пищалка", x: 5, y: 1.3, need: 3 }, sw], wires: [["beep.a", "bat.a"], ["bat.b", "sw.b"], ["sw.a", "beep.b"]], task: "Включи пищалку выключателем. Жёлтые дуги показывают звук." },
+    demo: {
+      parts: [bat(), { id: "beep", kind: "buzzer", name: "пищалка", x: 5, y: 1.3, need: 3 }, sw],
+      wires: [["beep.a", "bat.a"]],
+      acts: [
+        { say: "Пищалку подключаем так же, как лампу. От плюса ведём провод к выключателю.", wire: ["bat.b", "sw.b"] },
+        { say: "От выключателя — к пищалке.", wire: ["sw.a", "beep.b"] },
+        { say: "Включаем. Пластинка внутри дрожит, и мы слышим писк!", press: ["sw", true] },
+        { say: "Выключаем. Тихо.", press: ["sw", false] },
+      ],
+    },
   },
   {
     id: "break",
@@ -156,7 +233,18 @@ export const TOPICS: Topic[] = [
     kinds: [],
     text: ["Если ничего не работает, не спеши всё разбирать. Почти всегда виновато одно место.", "Иди по кругу от плюса батарейки и проверяй по очереди: провод целый? деталь подключена двумя концами? выключатель включён?"],
     steps: ["Начни от плюса.", "Проверь каждый провод и каждую деталь по порядку.", "Нашёл разрыв — протяни рядом новый провод.", "Если детали работают, но не так, проверь плюс, минус и вольты."],
-    demo: { parts: [bat(), lamp(), { ...sw, closed: true }], wires: [["eye.a", "bat.a"], ["bat.b", "sw.b"]], broken: [["sw.a", "eye.b"]], task: "Один провод порвался. Найди его и протяни рядом новый." },
+    demo: {
+      parts: [bat(), lamp(), { ...sw, closed: true }],
+      wires: [["eye.a", "bat.a"], ["bat.b", "sw.b"]],
+      broken: [["sw.a", "eye.b"]],
+      acts: [
+        { say: "Выключатель включён, а лампа не горит. Где-то обрыв." },
+        { say: "Идём от плюса по порядку. Первый провод целый, выключатель включён…" },
+        { say: "Вот он! Провод справа вверху порвался: видны торчащие кончики." },
+        { say: "Протягиваем рядом новый провод.", wire: ["sw.a", "eye.b"] },
+        { say: "Круг снова целый, и лампа горит!" },
+      ],
+    },
   },
   {
     id: "volts",
@@ -173,8 +261,12 @@ export const TOPICS: Topic[] = [
     careful: "В розетке 230 вольт. Это как высоченная гора, поэтому ток из неё опасен для жизни.",
     demo: {
       parts: [bat({ id: "b1", x: 2.9 }), bat({ id: "b2", x: 7.1 }), lamp({ need: 6 })],
-      wires: [["b1.b", "b2.a"], ["eye.a", "b1.a"], ["eye.b", "b2.b"]],
-      task: "Здесь две батарейки друг за другом: 3 + 3 = 6 вольт. Убери провод между ними — и круг разорвётся.",
+      wires: [["eye.a", "b1.a"], ["eye.b", "b2.b"]],
+      acts: [
+        { say: "Лампе нужно 6 вольт, а в каждой батарейке только 3." },
+        { say: "Соединяем плюс первой батарейки с минусом второй.", wire: ["b1.b", "b2.a"] },
+        { say: "Вольты сложились: 3 + 3 = 6. Лампа горит ярко!" },
+      ],
     },
   },
   {
@@ -189,7 +281,19 @@ export const TOPICS: Topic[] = [
       "Больше вольт — крутится быстрее. Но если вольт слишком много, катушка перегреется и сгорит.",
     ],
     steps: ["Плюс мотора соедини с плюсом батарейки.", "Минус мотора — с минусом. Тогда он поедет вперёд."],
-    demo: { parts: [bat({ adjust: true }), { id: "mot", kind: "motor", name: "мотор", x: 5, y: 1.4, need: 6, flip: true }], wires: [["mot.b", "bat.a"], ["mot.a", "bat.b"]], task: "Поставь 6 вольт. Потом убери оба провода и подключи наоборот: плюс к минусу. Куда крутится мотор?" },
+    demo: {
+      parts: [bat({ cells: 2 }), { id: "mot", kind: "motor", name: "мотор", x: 5, y: 1.4, need: 6, flip: true }],
+      acts: [
+        { say: "Мотору нужно 6 вольт, и батарейка даёт ровно 6. Соединяем плюс с плюсом.", wire: ["bat.b", "mot.a"] },
+        { say: "И минус с минусом.", wire: ["bat.a", "mot.b"] },
+        { say: "Мотор крутится вперёд!" },
+        { say: "Теперь поменяем провода местами. Убираем первый…", cut: ["bat.b", "mot.a"] },
+        { say: "…и второй.", cut: ["bat.a", "mot.b"] },
+        { say: "Соединяем плюс с минусом…", wire: ["bat.b", "mot.b"] },
+        { say: "…а минус с плюсом.", wire: ["bat.a", "mot.a"] },
+        { say: "Мотор закрутился в другую сторону!" },
+      ],
+    },
   },
   {
     id: "led",
@@ -206,8 +310,17 @@ export const TOPICS: Topic[] = [
     careful: "Никогда не подключай светодиод прямо к батарейке, без резистора: он сгорит.",
     demo: {
       parts: [bat(), { id: "led", kind: "led", name: "светодиод", x: 5, y: 1.3, flip: true, color: "#22c55e" }, { id: "res", kind: "resistor", name: "резистор", x: 8.6, y: 3.1, vertical: true, ohms: 2 }],
-      wires: [["bat.b", "res.b"], ["res.a", "led.a"], ["led.b", "bat.a"]],
-      task: "Убери оба провода от светодиода и подключи его наоборот, минусом к резистору. Он погаснет: ток в эту сторону не идёт.",
+      acts: [
+        { say: "Сначала ведём провод от плюса батарейки к резистору.", wire: ["bat.b", "res.b"] },
+        { say: "От резистора — к плюсу светодиода.", wire: ["res.a", "led.a"] },
+        { say: "Минус светодиода — к минусу батарейки.", wire: ["led.b", "bat.a"] },
+        { say: "Горит! Ток идёт туда, куда показывает стрелка." },
+        { say: "А если перевернуть? Убираем провода от светодиода…", cut: ["res.a", "led.a"] },
+        { say: "…оба.", cut: ["led.b", "bat.a"] },
+        { say: "Теперь к резистору подключаем минус…", wire: ["res.a", "led.b"] },
+        { say: "…а плюс — к минусу батарейки.", wire: ["led.a", "bat.a"] },
+        { say: "Не горит. Против стрелки ток не проходит." },
+      ],
     },
   },
   {
@@ -223,9 +336,14 @@ export const TOPICS: Topic[] = [
     ],
     steps: ["Ставь резистор в один круг с деталью, которую он защищает.", "Плюса и минуса у него нет, подключай любой стороной."],
     demo: {
-      parts: [bat({ cells: 2 }), { id: "led", kind: "led", name: "светодиод", x: 5, y: 1.3, flip: true, color: "#38bdf8" }, { id: "res", kind: "resistor", name: "резистор", x: 8.6, y: 3.1, vertical: true, ohms: 5, adjust: true }],
+      parts: [bat({ cells: 2 }), { id: "led", kind: "led", name: "светодиод", x: 5, y: 1.3, flip: true, color: "#38bdf8" }, { id: "res", kind: "resistor", name: "резистор", x: 8.6, y: 3.1, vertical: true, ohms: 10}],
       wires: [["bat.b", "res.b"], ["res.a", "led.a"], ["led.b", "bat.a"]],
-      task: "Двигай ползунок. Найди, где светодиод горит ярко, где тускло, а где сгорает.",
+      acts: [
+        { say: "Сопротивление 10. Резистор сильно мешает току, и светодиод горит тускло." },
+        { say: "Сопротивление 5. Тока в самый раз, светодиод горит ярко.", ohms: { res: 5 } },
+        { say: "Сопротивление 0. Току ничто не мешает, и светодиод сгорел!", ohms: { res: 0 } },
+        { say: "Возвращаем 5. Резистор снова защищает светодиод.", ohms: { res: 5 } },
+      ],
     },
   },
   {
@@ -243,7 +361,13 @@ export const TOPICS: Topic[] = [
     demo: {
       parts: [bat(), lamp({ id: "l1", name: "левая лампа", x: 2.8, y: 1.6 }), lamp({ id: "l2", name: "правая лампа", x: 7.2, y: 1.6 })],
       wires: [["l1.a", "bat.a"], ["l1.b", "l2.a"], ["l2.b", "bat.b"]],
-      task: "Сейчас лампы стоят друг за другом и горят тускло. Пересоедини их рядом, чтобы обе стали яркими.",
+      acts: [
+        { say: "Лампы стоят друг за другом. Вольты делятся на двоих, и обе горят тускло." },
+        { say: "Убираем провод между ними. Круг разорван, и погасли обе.", cut: ["l1.b", "l2.a"] },
+        { say: "Даём каждой лампе свою дорогу. Левую соединяем с плюсом.", wire: ["l1.b", "bat.b"] },
+        { say: "А правую — с минусом.", wire: ["l2.a", "bat.a"] },
+        { say: "Теперь лампы стоят рядом. Каждая получает все 3 вольта, обе горят ярко!" },
+      ],
     },
   },
   {
@@ -262,21 +386,38 @@ export const TOPICS: Topic[] = [
     careful: "Не соединяй выход с минусом напрямую, без детали. Это тоже короткое замыкание.",
     demo: {
       parts: [{ id: "cpu", kind: "cpu", name: "мозг", x: 5, y: 4.9 }, lamp({ x: 2.8, y: 1.5 }), { id: "mot", kind: "motor", name: "мотор", x: 7.2, y: 1.5, need: 3 }],
-      wires: [["cpu.1", "eye.b"], ["eye.a", "cpu.-"], ["cpu.2", "mot.a"], ["mot.b", "cpu.-"]],
-      pins: ["1", "2"],
-      task: "Побудь программой! Включай и выключай выходы сам, а в уровнях это сделают блоки.",
+      acts: [
+        { say: "Подключаем лампу к выходу 1.", wire: ["cpu.1", "eye.b"] },
+        { say: "Второй конец лампы — к минусу контроллера.", wire: ["eye.a", "cpu.-"] },
+        { say: "Программа говорит: «включи 1». На выходе появился ток, лампа горит.", pin: ["1", true] },
+        { say: "Программа говорит: «выключи 1». Лампа погасла.", pin: ["1", false] },
+        { say: "Мотор подключаем к выходу 2…", wire: ["cpu.2", "mot.a"] },
+        { say: "…и к общему минусу.", wire: ["mot.b", "cpu.-"] },
+        { say: "«Включи 2» — и мотор поехал!", pin: ["2", true] },
+      ],
     },
   },
 ];
 
 export const demoSetup = (d: Demo): Setup => ({
-  wires: [...(d.wires ?? []).map(([a, b]): Wire => ({ a, b })), ...(d.broken ?? []).map(([a, b]): Wire => ({ a, b, broken: true, fixed: true }))],
+  wires: [...(d.wires ?? []).map(([a, b], color): Wire => ({ a, b, color })), ...(d.broken ?? []).map(([a, b]): Wire => ({ a, b, broken: true, fixed: true }))],
   cells: Object.fromEntries(d.parts.filter((p) => p.kind === "battery").map((p) => [p.id, p.cells ?? 1])),
   ohms: Object.fromEntries(d.parts.filter((p) => p.kind === "resistor").map((p) => [p.id, p.ohms ?? 1])),
   items: Object.fromEntries(d.parts.filter((p) => p.kind === "slot").map((p) => [p.id, null])),
   closed: Object.fromEntries(d.parts.filter((p) => p.kind === "switch" || p.kind === "button").map((p) => [p.id, !!p.closed])),
-  ...d.set,
 });
 
 /** What a level is about: how to join, then every part that lies on its board. */
 export const topicsFor = (parts: Part[], chapter: number) => TOPICS.filter((t) => t.chapter <= chapter && (t.id === "join" || t.kinds.some((k) => parts.some((p) => p.kind === k)) || (t.kinds.length === 0 && t.chapter === chapter)));
+
+/** The board after one more step. */
+export function afterAct(s: Setup, a: Act): Setup {
+  const same = (w: Wire, [x, y]: [End, End]) => !w.broken && ((w.a === x && w.b === y) || (w.a === y && w.b === x));
+  return {
+    wires: a.cut ? s.wires.filter((w) => !same(w, a.cut!)) : a.wire ? [...s.wires, { a: a.wire[0], b: a.wire[1], color: freeColor(s.wires) }] : s.wires,
+    cells: { ...s.cells, ...a.cells },
+    ohms: { ...s.ohms, ...a.ohms },
+    items: a.item ? { ...s.items, [a.item[0]]: a.item[1] } : s.items,
+    closed: a.press ? { ...s.closed, [a.press[0]]: a.press[1] } : s.closed,
+  };
+}

@@ -28,7 +28,13 @@ export type Part = {
 
 /** Ends of a part: "lamp.a" and "lamp.b". battery: a is −, b is +. led and motor: a is +, b is −. cpu: 1, 2, K, -. */
 export type End = string;
-export type Wire = { a: End; b: End; /** Cannot be taken off. */ fixed?: boolean; broken?: boolean };
+export type Wire = { a: End; b: End; /** Cannot be taken off. */ fixed?: boolean; broken?: boolean; /** Its number in the box of colours: a wire keeps it while it is taken off and put back. */ color?: number };
+/** The first colour no wire on the board has. */
+export const freeColor = (wires: Wire[]) => {
+  let n = 0;
+  while (wires.some((w) => w.color === n)) n++;
+  return n;
+};
 
 export type Item = { id: string; emoji: string; name: string; conducts: boolean };
 

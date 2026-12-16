@@ -85,7 +85,7 @@ export function SparkHome() {
             setScreen(null);
           }}
         >
-          <Topics title="Попробуй прямо здесь" topics={TOPICS.filter((t) => t.id === "join")} first />
+          <Topics title="Смотри, как это делается" topics={TOPICS.filter((t) => t.id === "join")} first />
         </TheoryCard>
       </div>
     );
@@ -184,7 +184,7 @@ export function SparkHome() {
   );
 }
 
-/** The parts with live circuits under the theory of a chapter. */
+/** The parts with their shows under the theory of a chapter. */
 function Topics({ title, topics, first }: { title: string; topics: typeof TOPICS; first?: boolean }) {
   return (
     <div className="mt-6">
@@ -210,7 +210,7 @@ function ChapterPage({ chapter }: { chapter: Chapter }) {
       </div>
       {theory ? (
         <TheoryCard theory={chapter.theory} onDone={() => setTheory(false)} doneLabel="Понятно, к уровням!">
-          <Topics title="Детали этой главы: нажми и попробуй" topics={TOPICS.filter((t) => (finale ? ["led", "motor", "button", "cpu"].includes(t.id) : t.chapter === chapter.id))} />
+          <Topics title="Детали этой главы: нажми и посмотри" topics={TOPICS.filter((t) => (finale ? ["led", "motor", "button", "cpu"].includes(t.id) : t.chapter === chapter.id))} />
         </TheoryCard>
       ) : (
         <>
@@ -268,6 +268,7 @@ function LevelScreen({ id }: { id: string }) {
   const [play, setPlay] = useState<{ show: Show; t: number } | null>(null);
   const [message, setMessage] = useState<{ bad: boolean; text: string } | null>(null);
   const [hint, setHint] = useState(false);
+  const [tries, setTries] = useState(0); // a new table for every «Сначала»: no wires are left lying on it
   const [hintUsed, setHintUsed] = useState(false);
   const [theory, setTheory] = useState<"chapter" | "parts" | null>(null);
   const [won, setWon] = useState<number | null>(null);
@@ -339,6 +340,7 @@ function LevelScreen({ id }: { id: string }) {
     setMessage({ bad: true, text: v.msg });
   }
   function restart() {
+    setTries((n) => n + 1);
     setSetup(startSetup(level));
     setProgram([]);
     setPlay(null);
@@ -398,14 +400,15 @@ function LevelScreen({ id }: { id: string }) {
             setup={now}
             live={live}
             locked={!!play || won !== null}
-            onConnect={(a, b) => {
+            key={tries}
+            onConnect={(a, b, color) => {
               if (setup.wires.some((w) => !w.broken && ((w.a === a && w.b === b) || (w.a === b && w.b === a)))) return;
-              change({ wires: [...setup.wires, { a, b }] });
+              change({ wires: [...setup.wires, { a, b, color }] });
             }}
             onCut={(w) => change({ wires: setup.wires.filter((x) => x !== w) })}
             onPress={(pid, v) => change({ closed: { ...setup.closed, [pid]: v } })}
           />
-          <p className="mt-3 text-center text-sm font-semibold text-slate-400 low:mt-1.5">Веди от точки к точке — появится провод. Нажми на провод, чтобы убрать его.</p>
+          <p className="mt-3 text-center text-sm font-semibold text-slate-400 low:mt-1.5">Веди от точки к точке — появится провод. Нажми на провод, чтобы отцепить его.</p>
         </div>
 
         <div ref={side.ref} className="self-start">

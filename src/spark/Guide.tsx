@@ -1,75 +1,74 @@
-import { useState } from "react";
-import { ChevronDown, RotateCcw, ShieldAlert } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { ChevronDown, Pause, Play, ShieldAlert } from "lucide-react";
 import { solve, type Setup } from "./circuit";
 import { CircuitBoard } from "./CircuitBoard";
-import { CHAPTERS, ITEMS, SHORT_TEXT } from "./data";
-import { demoSetup, TOPICS, type Demo, type Topic } from "./topics";
-import { hasKnobs, Tuning } from "./Tuning";
+import { CHAPTERS, ITEMS } from "./data";
+import { afterAct, demoSetup, TOPICS, type Demo, type Topic } from "./topics";
 
-// The reference book: a topic unfolds into a short text, the steps and a live circuit to play with.
+// The reference book: a topic unfolds into a short text, the steps and a looped show: the circuit joins itself.
 
-function LiveDemo({ demo }: { demo: Demo }) {
-  const [setup, setSetup] = useState<Setup>(() => demoSetup(demo));
-  const [pins, setPins] = useState<Record<string, boolean>>({});
+const DRAW_MS = 1500;
+const HAND_MS = 800;
+/** Enough time to read the line. */
+const holdMs = (say: string) => Math.max(1900, 900 + say.length * 55);
+
+/** The show: step after step, round and round. The child only watches; it can be stopped to read in peace. */
+function CircuitShow({ demo }: { demo: Demo }) {
+  // the board before every step and after the last one
+  const boards = useMemo(() => {
+    const out: { setup: Setup; pins: Record<string, boolean> }[] = [{ setup: demoSetup(demo), pins: {} }];
+    for (const act of demo.acts) {
+      const last = out[out.length - 1];
+      out.push({ setup: afterAct(last.setup, act), pins: act.pin ? { ...last.pins, [act.pin[0]]: act.pin[1] } : last.pins });
+    }
+    return out;
+  }, [demo]);
+  const slow = (i: number) => !!(demo.acts[i].wire || demo.acts[i].press);
+  const [at, setAt] = useState(() => ({ i: 0, moving: slow(0), round: 0 }));
+  const [paused, setPaused] = useState(false);
+  const act = demo.acts[at.i];
+  const arrived = () => setAt((s) => ({ ...s, moving: false }));
+  const go = (i: number) => setAt((s) => ({ i, moving: slow(i), round: s.round + 1 }));
+
+  useEffect(() => {
+    if (paused) return;
+    if (at.moving) {
+      if (act.wire) return; // the wire tells when it has arrived
+      const t = setTimeout(arrived, HAND_MS);
+      return () => clearTimeout(t);
+    }
+    const last = at.i === demo.acts.length - 1;
+    const t = setTimeout(() => go(last ? 0 : at.i + 1), holdMs(act.say) + (last ? 1200 : 0));
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [at, paused]);
+
+  const { setup, pins } = boards[at.moving ? at.i : at.i + 1];
   const live = solve(demo.parts, setup, ITEMS, pins);
-  const burnt = Object.values(live.parts).some((p) => p.state === "burnt");
-  const change = (next: Partial<Setup>) => setSetup((s) => ({ ...s, ...next }));
-  const slot = demo.parts.find((p) => p.kind === "slot");
-  const chip = (on: boolean) => `rounded-full border-2 px-3 py-1 text-sm font-extrabold ${on ? "border-violet-500 bg-violet-600 text-white" : "border-slate-200 bg-white text-slate-600 hover:border-violet-300"}`;
+  const cutNow = act.cut && boards[at.i].setup.wires.find((w) => !boards[at.i + 1].setup.wires.includes(w));
   return (
     <div>
-      <p className="mb-2 rounded-2xl bg-violet-50 px-4 py-2 font-bold text-violet-800">👉 {demo.task}</p>
-      <CircuitBoard
-        parts={demo.parts}
-        items={ITEMS}
-        setup={setup}
-        live={live}
-        locked={false}
-        onConnect={(a, b) => {
-          if (!setup.wires.some((w) => !w.broken && ((w.a === a && w.b === b) || (w.a === b && w.b === a)))) change({ wires: [...setup.wires, { a, b }] });
-        }}
-        onCut={(w) => change({ wires: setup.wires.filter((x) => x !== w) })}
-        onPress={(id, on) => change({ closed: { ...setup.closed, [id]: on } })}
-      />
-      <div className="mt-2 space-y-2">
-        {slot && (
-          <div className="flex flex-wrap justify-center gap-1.5">
-            {demo.tray?.map((t) => {
-              const item = ITEMS.find((i) => i.id === t)!;
-              const here = setup.items[slot.id] === t;
-              return (
-                <button key={t} type="button" aria-pressed={here} onClick={() => change({ items: { ...setup.items, [slot.id]: here ? null : t } })} className={chip(here)}>
-                  {item.emoji} {item.name}
-                </button>
-              );
-            })}
-          </div>
-        )}
-        {demo.pins && (
-          <div className="flex flex-wrap justify-center gap-1.5">
-            {demo.pins.map((p) => (
-              <button key={p} type="button" aria-pressed={!!pins[p]} onClick={() => setPins({ ...pins, [p]: !pins[p] })} className={chip(!!pins[p])}>
-                {pins[p] ? `выключи ${p}` : `включи ${p}`}
-              </button>
-            ))}
-          </div>
-        )}
-        {hasKnobs(demo.parts) && <Tuning parts={demo.parts} setup={setup} live={live} onChange={change} />}
-        <div className="flex items-center justify-between gap-3">
-          <p role="status" className="text-sm font-bold text-rose-600">
-            {live.short ? SHORT_TEXT : burnt ? "Сгорело! Току слишком много." : ""}
-          </p>
-          <button
-            type="button"
-            onClick={() => {
-              setSetup(demoSetup(demo));
-              setPins({});
-            }}
-            className="inline-flex shrink-0 items-center gap-1 text-sm font-bold text-slate-500 hover:text-violet-600"
-          >
-            <RotateCcw className="h-4 w-4" strokeWidth={2.2} /> Вернуть как было
-          </button>
-        </div>
+      <p className="mb-2 flex min-h-[4.5rem] items-center rounded-2xl bg-violet-50 px-4 py-2 font-bold text-violet-800">{act.say}</p>
+      <div className="pointer-events-none">
+        <CircuitBoard
+          parts={demo.parts}
+          items={ITEMS}
+          setup={setup}
+          live={live}
+          locked
+          show={{ wire: at.moving ? act.wire : undefined, ms: DRAW_MS, onDone: arrived, hand: at.moving ? act.press?.[0] : undefined, cut: cutNow }}
+        />
+      </div>
+      <div className="mt-2 flex items-center justify-between gap-3">
+        <span className="flex gap-1.5" aria-label={`Шаг ${at.i + 1} из ${demo.acts.length}`} role="img">
+          {demo.acts.map((_, k) => (
+            <span key={k} className={`h-2 w-2 rounded-full ${k <= at.i ? "bg-violet-500" : "bg-slate-300"}`} />
+          ))}
+        </span>
+        <button type="button" onClick={() => setPaused(!paused)} className="inline-flex shrink-0 items-center gap-1.5 text-sm font-bold text-slate-500 hover:text-violet-600">
+          {paused ? <Play className="h-4 w-4" fill="currentColor" strokeWidth={2} /> : <Pause className="h-4 w-4" fill="currentColor" strokeWidth={2} />}
+          {paused ? "Продолжить" : "Пауза"}
+        </button>
       </div>
     </div>
   );
@@ -110,7 +109,7 @@ export function TopicList({ topics, first = false }: { topics: Topic[]; /** The 
                     </p>
                   )}
                 </div>
-                <LiveDemo demo={t.demo} />
+                <CircuitShow demo={t.demo} />
               </div>
             )}
           </li>
@@ -125,7 +124,7 @@ export function GuidePage() {
   return (
     <div className="mx-auto max-w-4xl">
       <h1 className="text-center text-3xl font-extrabold text-slate-800 dark:text-slate-100">📖 Справочник деталей</h1>
-      <p className="mb-6 mt-2 text-center font-semibold text-slate-500">Как соединять, почему горит и что внутри. Все схемы живые: трогай, ломай и чини!</p>
+      <p className="mb-6 mt-2 text-center font-semibold text-slate-500">Как соединять, почему горит и что внутри. Нажми на тему и смотри, как цепь собирается сама.</p>
       {CHAPTERS.filter((c) => TOPICS.some((t) => t.chapter === c.id)).map((c) => (
         <section key={c.id} className="mb-7">
           <h2 className="mb-3 text-lg font-extrabold text-slate-800 dark:text-slate-100">

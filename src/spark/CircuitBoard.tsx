@@ -1,6 +1,6 @@
-import { useRef, useState, type PointerEvent } from "react";
+import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { useCellSize } from "../quest/Board";
-import { endsOf, type End, type Item, type Live, type Part, type Setup, type Wire } from "./circuit";
+import { endsOf, freeColor, type End, type Item, type Live, type Part, type Setup, type Wire } from "./circuit";
 
 // The table with the circuit: parts with round ends, wires the child draws, sparks running where the current goes.
 // Fixed colours: the table looks the same in the light and the dark theme.
@@ -35,6 +35,115 @@ function curve(a: P, b: P) {
     d: `M${a.x} ${a.y} C${c.x1} ${c.y1} ${c.x2} ${c.y2} ${b.x} ${b.y}`,
     mid: { x: (a.x + 3 * c.x1 + 3 * c.x2 + b.x) / 8, y: (a.y + 3 * c.y1 + 3 * c.y2 + b.y) / 8 },
   };
+}
+
+/** A wire that hangs on one end only; its other end lies on the table. */
+type Point = { x: number; y: number };
+type Loose = { id: number; end: End; color: number; /** Where the free end lies and where it fell from. */ tip: Point; start: Point; /** It goes back into its end and disappears. */ back?: boolean; held?: boolean };
+
+const BOUNCE = (t: number) => (t < 0.55 ? (t / 0.55) ** 2 : 1 - (t < 0.82 ? 0.16 * (1 - ((t - 0.685) / 0.135) ** 2) : 0.04 * (1 - ((t - 0.91) / 0.09) ** 2)));
+const FALL_MS = 750;
+const BACK_MS = 320;
+
+/** Where the free end falls: near its old place, lower, inside the table and not on another end. */
+function landing(parts: Part[], from: P): Point {
+  const ends = parts.flatMap(endsOf).map((e) => endAt(parts, e));
+  const tries = [[130, 215], [165, 170], [90, 250], [190, 120], [-120, 200], [70, 120], [130, 90], [-110, 90], [90, -80], [-90, -80]];
+  const spots = tries.map(([dx, dy]) => ({ x: Math.min(W * U - 45, Math.max(45, from.x + dx * (from.dx || 1))), y: Math.min(H * U - 40, Math.max(40, from.y + dy)) }));
+  const free = (p: Point) => Math.min(...ends.map((e) => Math.hypot(e.x - p.x, e.y - p.y)));
+  return spots.find((p) => free(p) > 75) ?? spots.sort((p, q) => free(q) - free(p))[0];
+}
+
+function LooseWire({ wire, from, color, locked, onGone, onGrab, onSnip }: { wire: Loose; from: P; color: string; locked: boolean; onGone: () => void; onGrab?: (ev: PointerEvent) => void; onSnip?: () => void }) {
+  const [moving, setMoving] = useState<Point | null>(wire.start);
+  const gone = useRef(onGone);
+  gone.current = onGone;
+  const { tip, start, back, held } = wire;
+  useEffect(() => {
+    if (held) return setMoving(null);
+    const a = back ? tip : start;
+    const b = back ? from : tip;
+    const ms = back ? BACK_MS : FALL_MS;
+    let frame = 0;
+    const t0 = performance.now();
+    const tick = (now: number) => {
+      const t = Math.min(1, Math.max(0, (now - t0) / ms));
+      const ease = t * t * (3 - 2 * t);
+      setMoving({ x: a.x + (b.x - a.x) * ease, y: a.y + (b.y - a.y) * (back ? ease : BOUNCE(t)) });
+      if (t < 1) frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    const end = setTimeout(() => (back ? gone.current() : setMoving(null)), ms + 40);
+    return () => {
+      cancelAnimationFrame(frame);
+      clearTimeout(end);
+    };
+    // the place changes while the end is being dragged: that is not a new fall
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [wire.id, back, held]);
+  const p = moving ?? tip;
+  const slack = Math.min(90, 30 + Math.hypot(p.x - from.x, p.y - from.y) * 0.25);
+  const d = `M${from.x} ${from.y} C${from.x + from.dx * slack} ${from.y + from.dy * slack + slack * 0.5} ${p.x + (from.x - p.x) * 0.25} ${p.y + slack * 0.7} ${p.x} ${p.y}`;
+  return (
+    <g>
+      <g
+        className={locked ? undefined : "cursor-scissors"}
+        {...(!locked && {
+          role: "button",
+          tabIndex: 0,
+          "aria-label": "Убрать провод совсем",
+          onClick: onSnip,
+          onKeyDown: (ev: React.KeyboardEvent) => (ev.key === "Enter" || ev.key === "Delete") && onSnip?.(),
+        })}
+      >
+        <path d={d} fill="none" stroke="transparent" strokeWidth="30" />
+        <path d={d} fill="none" stroke="#020617" strokeWidth="17" strokeLinecap="round" />
+        <path d={d} fill="none" stroke={color} strokeWidth="10" strokeLinecap="round" />
+      </g>
+      <g className={locked ? undefined : "cursor-plug"} style={{ touchAction: "none" }} onPointerDown={locked ? undefined : onGrab}>
+        <circle cx={p.x} cy={p.y} r="42" fill="transparent" />
+        {!locked && !moving && !held && <circle cx={p.x} cy={p.y} r="24" fill="none" stroke="#fde047" strokeWidth="4" className="spark-smoke" />}
+        <circle cx={p.x} cy={p.y} r="14" fill="#fde68a" stroke="#0b1026" strokeWidth="4" />
+      </g>
+    </g>
+  );
+}
+
+/** A wire that stretches by itself from one end to the other, with a plug on its tip (the shows in the theory). */
+function DrawingWire({ d, color, ms, onDone }: { d: string; color: string; ms: number; onDone: () => void }) {
+  const path = useRef<SVGPathElement>(null);
+  const [t, setT] = useState(0);
+  const done = useRef(onDone);
+  done.current = onDone;
+  useEffect(() => {
+    let frame = 0;
+    const start = performance.now();
+    const tick = (now: number) => {
+      const k = Math.min(1, Math.max(0, (now - start) / ms));
+      setT(k * k * (3 - 2 * k));
+      if (k < 1) frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    // a timer, not the last frame: in a tab that is not seen no frames are drawn
+    const end = setTimeout(() => done.current(), ms + 60);
+    return () => {
+      cancelAnimationFrame(frame);
+      clearTimeout(end);
+    };
+  }, [d, ms]);
+  const el = path.current;
+  const tip = el?.getPointAtLength(el.getTotalLength() * t);
+  return (
+    <g>
+      <path ref={path} d={d} fill="none" stroke={color} strokeWidth="10" strokeLinecap="round" pathLength={1} strokeDasharray={`${t} 2`} opacity={t ? 1 : 0} />
+      {tip && (
+        <g transform={`translate(${tip.x} ${tip.y})`}>
+          <circle r="27" fill="#fde047" opacity="0.35" />
+          <circle r="15" fill="#fde047" stroke="#0b1026" strokeWidth="4" />
+        </g>
+      )}
+    </g>
+  );
 }
 
 const COLORS = ["#f87171", "#60a5fa", "#4ade80", "#fbbf24", "#c084fc", "#f472b6", "#2dd4bf"];
@@ -173,32 +282,64 @@ export function CircuitBoard({
   onConnect,
   onCut,
   onPress,
+  show,
 }: {
   parts: Part[];
   items: Item[];
   setup: Setup;
   live: Live;
   locked: boolean;
-  onConnect: (a: End, b: End) => void;
-  onCut: (w: Wire) => void;
+  onConnect?: (a: End, b: End, color: number) => void;
+  onCut?: (w: Wire) => void;
   /** A switch is turned, a button is pressed or let go. */
-  onPress: (id: string, on: boolean) => void;
+  onPress?: (id: string, on: boolean) => void;
+  /** The board works by itself: a wire is being stretched, a hand presses a part. */
+  show?: { wire?: [End, End]; ms: number; onDone: () => void; hand?: string; /** A wire that has just come off. */ cut?: Wire };
 }) {
   const { box, cell } = useCellSize(W, H);
   const svg = useRef<SVGSVGElement>(null);
   const [from, setFrom] = useState<End | null>(null); // the wire starts here
   const [pos, setPos] = useState<{ x: number; y: number } | null>(null); // the free end follows the finger
   const ends = parts.flatMap(endsOf).map((e) => ({ e, at: endAt(parts, e) }));
+  const [loose, setLoose] = useState<Loose[]>([]);
+  const ids = useRef(0);
+  const [grabbed, setGrabbed] = useState<number | null>(null);
+  const patch = (id: number, next: Partial<Loose>) => setLoose((l) => l.map((x) => (x.id === id ? { ...x, ...next } : x)));
+  const paint = (w: Wire, i: number) => COLORS[(w.color ?? i) % COLORS.length];
+
+  /** One end comes off and falls on the table; the other one keeps holding. */
+  function detach(w: Wire, off: End) {
+    const at = endAt(parts, off);
+    setLoose((l) => [...l, { id: ++ids.current, end: off === w.a ? w.b : w.a, color: w.color ?? 0, start: { x: at.x, y: at.y }, tip: landing(parts, at) }]);
+  }
+  function snip(w: Wire, near?: Point) {
+    const far = (e: End) => (near ? Math.hypot(endAt(parts, e).x - near.x, endAt(parts, e).y - near.y) : 0);
+    detach(w, far(w.a) < far(w.b) ? w.a : w.b);
+    onCut?.(w);
+  }
+  // in the shows: the wire falls, lies for a moment and is taken away
+  const shown = show?.cut;
+  useEffect(() => {
+    if (!shown) return;
+    detach(shown, shown.b);
+    const t = setTimeout(() => setLoose((l) => l.map((x) => ({ ...x, back: true }))), 1500);
+    return () => {
+      clearTimeout(t);
+      setLoose([]);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shown]);
 
   function point(ev: PointerEvent) {
     const m = svg.current!.getScreenCTM()!.inverse();
     return { x: ev.clientX * m.a + m.e, y: ev.clientY * m.d + m.f };
   }
   const nearest = (x: number, y: number) => ends.map((q) => ({ e: q.e, d: Math.hypot(q.at.x - x, q.at.y - y) })).sort((p, q) => p.d - q.d)[0];
+  const inside = (q: Point) => ({ x: Math.min(W * U - 25, Math.max(25, q.x)), y: Math.min(H * U - 25, Math.max(25, q.y)) });
   function choose(e: End) {
     if (locked) return;
     if (from && from !== e) {
-      onConnect(from, e);
+      onConnect?.(from, e, freeColor(setup.wires));
       setFrom(null);
     } else setFrom(from === e ? null : e);
   }
@@ -211,14 +352,32 @@ export function CircuitBoard({
     setPos(point(ev));
   }
   function up(ev: PointerEvent) {
+    if (grabbed !== null) {
+      const w = loose.find((x) => x.id === grabbed);
+      setGrabbed(null);
+      if (!w) return;
+      const q = point(ev);
+      const hit = nearest(q.x, q.y);
+      if (hit.d >= 60) patch(w.id, { held: false, tip: inside(q), start: inside(q) }); // it stays where it was put
+      else if (hit.e === w.end) patch(w.id, { held: false, back: true }); // brought back to its own end: not needed any more
+      else {
+        onConnect?.(w.end, hit.e, w.color);
+        setLoose((l) => l.filter((x) => x !== w));
+      }
+      return;
+    }
     if (!pos || !from) return;
     const q = point(ev);
     setPos(null);
     const hit = nearest(q.x, q.y);
     if (hit.d < 60 && hit.e !== from) {
-      onConnect(from, hit.e);
+      onConnect?.(from, hit.e, freeColor(setup.wires));
       setFrom(null);
-    } else if (hit.e !== from || hit.d >= 60) setFrom(null); // dropped on the table; let go on the same end — it waits for the second tap
+    } else if (hit.e !== from || hit.d >= 60) {
+      // dropped on the table: the wire goes back where it came from
+      setLoose((l) => [...l, { id: ++ids.current, end: from, color: freeColor(setup.wires), start: q, tip: q, back: true }]);
+      setFrom(null);
+    } // let go on the same end — it waits for the second tap
   }
 
   return (
@@ -228,11 +387,16 @@ export function CircuitBoard({
           ref={svg}
           viewBox={`0 0 ${W * U} ${H * U}`}
           className={`block h-auto w-full select-none ${locked ? "" : "cursor-wrench"}`}
-          onPointerMove={(ev) => pos && setPos(point(ev))}
+          onPointerMove={(ev) => {
+            if (grabbed !== null) patch(grabbed, { tip: inside(point(ev)) });
+            else if (pos) setPos(point(ev));
+          }}
           onPointerUp={up}
           onPointerCancel={() => {
             setPos(null);
             setFrom(null);
+            if (grabbed !== null) patch(grabbed, { held: false });
+            setGrabbed(null);
           }}
         >
           <defs>
@@ -256,16 +420,16 @@ export function CircuitBoard({
                     "aria-pressed": !!setup.closed[p.id],
                     onPointerDown: (ev: PointerEvent<SVGGElement>) => {
                       ev.currentTarget.setPointerCapture(ev.pointerId);
-                      onPress(p.id, p.kind === "button" ? true : !setup.closed[p.id]);
+                      onPress?.(p.id, p.kind === "button" ? true : !setup.closed[p.id]);
                     },
-                    onPointerUp: () => p.kind === "button" && onPress(p.id, false),
-                    onPointerCancel: () => p.kind === "button" && onPress(p.id, false),
+                    onPointerUp: () => p.kind === "button" && onPress?.(p.id, false),
+                    onPointerCancel: () => p.kind === "button" && onPress?.(p.id, false),
                     onKeyDown: (ev: React.KeyboardEvent) => {
                       if (ev.repeat || (ev.key !== " " && ev.key !== "Enter")) return;
                       ev.preventDefault();
-                      onPress(p.id, p.kind === "button" ? true : !setup.closed[p.id]);
+                      onPress?.(p.id, p.kind === "button" ? true : !setup.closed[p.id]);
                     },
-                    onKeyUp: () => p.kind === "button" && onPress(p.id, false),
+                    onKeyUp: () => p.kind === "button" && onPress?.(p.id, false),
                   })}
                 >
                   {p.kind !== "cpu" && <path d="M-95 0 H95" stroke="#94a3b8" strokeWidth="7" />}
@@ -301,7 +465,7 @@ export function CircuitBoard({
             const { d, mid } = curve(endAt(parts, w.a), endAt(parts, w.b));
             const f = live.flow[i] ?? 0;
             const runs = Math.abs(f) > 0.03;
-            const color = w.fixed ? "#94a3b8" : COLORS[i % COLORS.length];
+            const color = w.fixed ? "#94a3b8" : paint(w, i);
             const cut = !w.fixed && !locked;
             return (
               <g
@@ -311,8 +475,11 @@ export function CircuitBoard({
                   role: "button",
                   tabIndex: 0,
                   "aria-label": "Убрать провод",
-                  onClick: () => onCut(w),
-                  onKeyDown: (ev: React.KeyboardEvent) => (ev.key === "Enter" || ev.key === "Delete") && onCut(w),
+                  onClick: (ev: React.MouseEvent) => {
+                    const t = svg.current!.getScreenCTM()!.inverse();
+                    snip(w, { x: ev.clientX * t.a + t.e, y: ev.clientY * t.d + t.f });
+                  },
+                  onKeyDown: (ev: React.KeyboardEvent) => (ev.key === "Enter" || ev.key === "Delete") && snip(w),
                 })}
               >
                 <path d={d} fill="none" stroke="transparent" strokeWidth="34" />
@@ -328,6 +495,28 @@ export function CircuitBoard({
               </g>
             );
           })}
+
+          {loose.map((w) => (
+            <LooseWire
+              key={w.id}
+              wire={w}
+              from={endAt(parts, w.end)}
+              color={COLORS[w.color % COLORS.length]}
+              locked={locked}
+              onGone={() => setLoose((l) => l.filter((x) => x.id !== w.id))}
+              onSnip={() => patch(w.id, { back: true })}
+              onGrab={(ev) => {
+                ev.preventDefault();
+                svg.current!.setPointerCapture(ev.pointerId);
+                setGrabbed(w.id);
+                patch(w.id, { held: true, tip: inside(point(ev)) });
+              }}
+            />
+          ))}
+
+          {show?.wire && (
+            <DrawingWire key={show.wire.join("~")} d={curve(endAt(parts, show.wire[0]), endAt(parts, show.wire[1])).d} color={COLORS[freeColor(setup.wires) % COLORS.length]} ms={show.ms} onDone={show.onDone} />
+          )}
 
           {from && pos && <path d={`M${endAt(parts, from).x} ${endAt(parts, from).y} L${pos.x} ${pos.y}`} stroke="#fde047" strokeWidth="9" strokeLinecap="round" strokeDasharray="4 16" />}
 
@@ -363,6 +552,14 @@ export function CircuitBoard({
               </g>
             );
           })}
+          {/* the hand that presses a switch or a button */}
+          {parts
+            .filter((p) => p.id === show?.hand)
+            .map((p) => (
+              <text key={p.id} x={p.x * U} y={p.y * U + 78} textAnchor="middle" fontSize="76" className="spark-hand">
+                👆
+              </text>
+            ))}
         </svg>
       </div>
     </div>
