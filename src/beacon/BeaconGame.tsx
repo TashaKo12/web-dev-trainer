@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from "react";
+import { useEffect, useMemo, useState, type KeyboardEvent } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { BookOpen, Lightbulb, Lock, Play, RotateCcw, Star } from "lucide-react";
 import { readDraft, writeDraft } from "../lib/drafts";
@@ -212,14 +212,12 @@ function CodeEditor({
   readOnly,
   active,
   error,
-  area,
 }: {
   value: string;
   onChange: (v: string) => void;
   readOnly: boolean;
   active: number | null;
   error: number | null;
-  area: RefObject<HTMLTextAreaElement | null>;
 }) {
   const count = Math.max(value.split("\n").length, 8);
   function insert(el: HTMLTextAreaElement, text: string) {
@@ -256,7 +254,6 @@ function CodeEditor({
         ))}
       </div>
       <textarea
-        ref={area}
         value={value}
         onChange={(e) => onChange(e.target.value)}
         onKeyDown={onKeyDown}
@@ -299,7 +296,6 @@ function LevelScreen() {
   const [hint, setHint] = useState(false);
   const [won, setWon] = useState<{ stars: number; count: number } | null>(null);
   const [theory, setTheory] = useState<GameTheory | null>(() => (deck && level && deck.levels[0].id === level.id && !(save.stars[level.id] > 0) ? deck.theory : null));
-  const area = useRef<HTMLTextAreaElement>(null);
 
   const playing = result !== null && shown < result.frames.length - 1;
 
@@ -378,22 +374,6 @@ function LevelScreen() {
     setMessage(null);
   }
 
-  /** A click on a word of the cheat sheet types it into the code (handy on a tablet). */
-  function type(word: string) {
-    const el = area.current;
-    if (!el || playing) return;
-    const a = el.selectionStart;
-    const before = code.slice(0, a);
-    const lineStart = before.lastIndexOf("\n") + 1;
-    const needsBreak = before.slice(lineStart).trim() !== "";
-    const text = (needsBreak ? "\n" : "") + word;
-    edit(code.slice(0, a) + text + code.slice(el.selectionEnd));
-    requestAnimationFrame(() => {
-      el.focus();
-      el.selectionStart = el.selectionEnd = a + text.length;
-    });
-  }
-
   const state = result ? result.frames[shown] : initial(grid, level.start);
   const parsed = parse(code);
   const count = parsed.ok ? parsed.prog.count : code.split("\n").filter((l) => l.trim() && l.trim().toLowerCase() !== "конец").length;
@@ -458,7 +438,7 @@ function LevelScreen() {
               </p>
             </div>
             <div className="min-h-[7rem] overflow-y-auto rounded-2xl">
-              <CodeEditor value={code} onChange={edit} readOnly={playing} active={result ? state.line : null} error={errorLine} area={area} />
+              <CodeEditor value={code} onChange={edit} readOnly={playing} active={result ? state.line : null} error={errorLine} />
             </div>
             <div className="mt-3 flex shrink-0 flex-wrap gap-2 low:mt-2">
               <button
@@ -482,20 +462,13 @@ function LevelScreen() {
             <p className="mb-2 text-sm font-extrabold uppercase tracking-wide text-slate-500">Шпаргалка</p>
             <ul className="grid gap-1.5 sm:grid-cols-2">
               {known.map((w, i) => (
-                <li key={i}>
-                  <button
-                    type="button"
-                    onClick={() => type(w.word)}
-                    className="flex w-full items-baseline gap-2 rounded-xl px-2 py-1 text-left hover:bg-violet-50"
-                    title="Нажми — слово появится в коде"
-                  >
-                    <code className="rounded-md bg-[#0f172a] px-2 py-0.5 font-mono text-sm font-bold text-[#a7f3d0]">{w.word}</code>
-                    <span className="text-sm text-slate-500">{w.about}</span>
-                  </button>
+                <li key={i} className="flex items-baseline gap-2 px-2 py-1">
+                  <code className="rounded-md bg-[#0f172a] px-2 py-0.5 font-mono text-sm font-bold text-[#a7f3d0]">{w.word}</code>
+                  <span className="text-sm text-slate-500">{w.about}</span>
                 </li>
               ))}
             </ul>
-            <p className="mt-2 text-xs text-slate-400">Одна команда — одна строка. Tab делает отступ. Слово можно напечатать или нажать в шпаргалке.</p>
+            <p className="mt-2 text-xs text-slate-400">Одна команда — одна строка. Tab делает отступ.</p>
           </div>
         </FitBox>
         </div>
