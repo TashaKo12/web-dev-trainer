@@ -2,12 +2,13 @@ import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { PixelFigure } from "../components/PixelBuddy";
 
-// «1 ступень» on the home page: the three games for children 7–9, as catalog cards.
+// «1 ступень» on the home page: the games for children 7–9, as catalog cards.
 
 export const GAMES = [
   { to: "/quest", title: "Тайна станции", about: "Собирай программу из блоков, а на второй станции — пиши код словами.", grad: "from-[#2e1065] via-[#5b21b6] to-[#a21caf]", icon: "🛰️" },
   { to: "/logic", title: "Остров загадок", about: "Узоры, весы, «кто где живёт» — игра на логику.", grad: "from-[#0c4a6e] via-[#0e7490] to-[#047857]", icon: "💡" },
   { to: "/keys", title: "Клавиатура Пикселя", about: "Найди клавиши и узнай, что они умеют.", grad: "from-[#9a3412] via-[#c2410c] to-[#be123c]", icon: "⌨️" },
+  { to: "/spark", title: "Искра: почини робота", about: "Соединяй цепи, подбирай напряжение и оживи Болтика.", grad: "from-[#134e4a] via-[#0f766e] to-[#ca8a04]", icon: "⚡" },
 ];
 
 export function SectionTitle({ children, color = "#3b82f6" }: { children: ReactNode; color?: string }) {

@@ -79,6 +79,7 @@ import { QuestBay } from "./quest/QuestBay";
 import { QuestLevel } from "./quest/QuestLevel";
 import { LogicHome, LogicIsland } from "./logic/LogicGame";
 import { KeysHome, KeysLevelPage } from "./keys/KeysGame";
+import { SparkHome, SparkLevelPage } from "./spark/SparkGame";
 import { StationHome, StationLevelPage } from "./beacon/StationGame";
 import { STATIONS } from "./beacon/data";
 import { StudioEditorPage, StudioHome } from "./studio/StudioPages";
@@ -204,6 +205,8 @@ function App() {
           <Route path="logic/:island" element={<LogicIsland />} />
           <Route path="keys" element={<KeysHome />} />
           <Route path="keys/:level" element={<KeysLevelPage />} />
+          <Route path="spark" element={<SparkHome />} />
+          <Route path="spark/:level" element={<SparkLevelPage />} />
 
           <Route path="profile" element={<Profile />} />
           <Route path="admin" element={<Admin />} />

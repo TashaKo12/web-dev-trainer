@@ -101,6 +101,7 @@ export function mergeValue(key: string, a: string, b: string): string {
       });
     case "wdt:keys":
     case "wdt:logic":
+    case "wdt:spark":
     case "wdt:beacon":
     case "wdt:mine":
     case "wdt:port":

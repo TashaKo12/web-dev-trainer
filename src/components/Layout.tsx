@@ -67,9 +67,9 @@ export function Layout() {
   }, [pathname, locked, waiting, closed]);
   const quest = pathname.match(/^\/quest\/(\d+)(\/\d+)?$/);
   // a level of the logic or keyboard game: "/logic/2", "/keys/5"
-  const game = pathname.match(/^\/(logic|keys|beacon|mine|port|studio)\/[\w-]+$/);
+  const game = pathname.match(/^\/(logic|keys|beacon|mine|port|spark|studio)\/[\w-]+$/);
   // "/beacon/2" is a deck with its levels, "/beacon/2-1" — a level
-  const stationDeck = /^\/(beacon|mine|port)\/\d+$/.test(pathname);
+  const stationDeck = /^\/(beacon|mine|port|spark)\/\d+$/.test(pathname);
   // a level is played on one screen: no footer under it, so the page does not scroll
   const level = !!quest?.[2] || (!!game && game[1] !== "studio" && !stationDeck);
   // before the children measure themselves: the root size depends on it
@@ -95,9 +95,9 @@ export function Layout() {
           : game
             ? game[1] === "logic"
               ? { to: "/logic", label: "Карта острова" }
-              : /^(beacon|mine|port)$/.test(game[1])
+              : /^(beacon|mine|port|spark)$/.test(game[1])
                 ? stationDeck
-                  ? { to: `/${game[1]}`, label: "Карта станции" }
+                  ? { to: `/${game[1]}`, label: game[1] === "spark" ? "Чертежи Болтика" : "Карта станции" }
                   : { to: pathname.replace(/-\d+$/, ""), label: "Все уровни" }
                 : game[1] === "studio"
                   ? { to: "/studio", label: "Мои игры" }

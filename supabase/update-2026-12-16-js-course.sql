@@ -1,6 +1,7 @@
 -- Обновление: новый курс «JavaScript: синтаксис» во 2 ступени.
 -- Supabase → SQL Editor → New query → вставить весь файл → Run. Повторный запуск безопасен.
 -- Сначала должен быть запущен update-2026-12-16-courses.sql.
+-- НЕ запускайте этот файл после update-2026-12-16-spark-course.sql: тот уже включает всё отсюда.
 --
 -- • Кто выберет 2 ступень с этого момента, получит и новый курс.
 -- • Тем, у кого сейчас открыты все прежние курсы 2 ступени, новый курс откроется сам.
@@ -13,6 +14,9 @@ declare
 begin
   if to_regprocedure('public.stage_courses(smallint)') is null then
     raise exception 'Сначала запустите update-2026-12-16-courses.sql';
+  end if;
+  if 'spark' = any(public.course_ids()) then
+    raise exception 'Этот файл уже не нужен: курс JavaScript добавлен файлом update-2026-12-16-spark-course.sql';
   end if;
   -- только при первом запуске: иначе повторный открыл бы курс тем, кому педагог его закрыл
   v_first_time := not ('js' = any(public.course_ids()));

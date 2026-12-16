@@ -648,3 +648,18 @@ html.dark .hover\:text-rose-600:hover {
   .story-flash { opacity: 0; }
   .story-walker { transition: none; }
 }
+
+/* «Искра»: sparks running along the wires, the motor, the sound and the smoke */
+@keyframes spark-run { to { stroke-dashoffset: -28; } }
+@keyframes spark-spin { to { transform: rotate(360deg); } }
+@keyframes spark-beep { 50% { opacity: 0.25; } }
+@keyframes spark-smoke { from { opacity: 0.4; } to { opacity: 1; } }
+.spark-run { animation: spark-run 0.6s linear infinite; }
+.spark-run-back { animation: spark-run 0.6s linear infinite reverse; }
+.spark-spin { animation: spark-spin 0.8s linear infinite; }
+.spark-spin-back { animation: spark-spin 0.8s linear infinite reverse; }
+.spark-beep { animation: spark-beep 0.4s linear infinite; }
+.spark-smoke { animation: spark-smoke 0.6s ease-in-out infinite alternate; pointer-events: none; }
+@media (prefers-reduced-motion: reduce) {
+  .spark-run, .spark-run-back, .spark-spin, .spark-spin-back, .spark-beep, .spark-smoke { animation-duration: 4s !important; }
+}

@@ -2,6 +2,7 @@ import { BAYS } from "../quest/data";
 import { STATIONS } from "../beacon/data";
 import { ISLANDS } from "../logic/data";
 import { KEYS_LEVELS } from "../keys/data";
+import { CHAPTERS } from "../spark/data";
 import type { Activity, Getter } from "./reports";
 import { TIME_KEY } from "./timeTracker";
 import type { CourseId } from "./courses";
@@ -28,6 +29,10 @@ export const GAMES: Game[] = [
   {
     id: "keys", course: "keys", title: "Клавиатура Пикселя", emoji: "⌨️", path: "/keys", storageKey: "wdt:keys",
     parts: [{ name: "Уровни", emoji: "⌨️", levels: KEYS_LEVELS }],
+  },
+  {
+    id: "spark", course: "spark", title: "Искра: почини робота", emoji: "⚡", path: "/spark", storageKey: "wdt:spark",
+    parts: CHAPTERS.map((c) => ({ name: c.name, emoji: c.emoji, levels: c.levels })),
   },
 ];
 
