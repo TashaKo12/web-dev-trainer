@@ -227,7 +227,7 @@ export function CircuitBoard({
         <svg
           ref={svg}
           viewBox={`0 0 ${W * U} ${H * U}`}
-          className="block h-auto w-full select-none"
+          className={`block h-auto w-full select-none ${locked ? "" : "cursor-wrench"}`}
           onPointerMove={(ev) => pos && setPos(point(ev))}
           onPointerUp={up}
           onPointerCancel={() => {
@@ -306,7 +306,7 @@ export function CircuitBoard({
             return (
               <g
                 key={`${w.a}~${w.b}`}
-                className={cut ? "group cursor-pointer outline-none" : undefined}
+                className={cut ? "group cursor-scissors outline-none" : undefined}
                 {...(cut && {
                   role: "button",
                   tabIndex: 0,
@@ -343,7 +343,7 @@ export function CircuitBoard({
                 tabIndex={locked ? -1 : 0}
                 aria-label={`${p.name}, конец ${sign === "+" ? "плюс" : sign === "−" ? "минус" : (sign ?? (side === "a" ? "первый" : "второй"))}`}
                 data-end={e}
-                className={`outline-none ${locked ? "" : "cursor-crosshair"} focus-visible:[filter:drop-shadow(0_0_8px_#fde047)]`}
+                className={`outline-none ${locked ? "" : "cursor-plug"} focus-visible:[filter:drop-shadow(0_0_8px_#fde047)]`}
                 style={{ touchAction: "none" }}
                 onPointerDown={(ev) => down(ev, e)}
                 onKeyDown={(ev) => {

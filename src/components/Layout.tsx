@@ -110,7 +110,7 @@ export function Layout() {
 
   return (
     <div className="min-h-screen text-slate-800 md:pl-[4.25rem] dark:text-slate-100">
-      {/* the soft colour blobs stay only in the dark theme: the light one is flat grey, like a school catalog */}
+      {/* the moving colour blobs are for the dark theme; the light one has still, fainter spots (see index.css) */}
       <div className="hidden dark:block">
         <AnimatedBackground />
       </div>

@@ -30,6 +30,22 @@ body {
   transition: background-color 0.2s ease;
 }
 
+/* The light theme: faint spots of colour that stay in place while the page scrolls, so that it does not look flat.
+   A separate layer: a fixed background of the body itself makes scrolling slow. */
+html:not(.dark) body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(60vmax 46vmax at 4% -6%, rgb(167 139 250 / 0.27), transparent 70%),
+    radial-gradient(52vmax 42vmax at 102% 18%, rgb(244 154 208 / 0.2), transparent 70%),
+    radial-gradient(64vmax 48vmax at 84% 108%, rgb(96 165 250 / 0.19), transparent 70%),
+    radial-gradient(46vmax 36vmax at 12% 98%, rgb(110 231 216 / 0.15), transparent 70%),
+    linear-gradient(180deg, #f5f5fc 0%, #eceef7 100%);
+}
+
 html.dark body {
   background: linear-gradient(180deg, #0b0a16 0%, #120f24 40%, #0a0e1a 100%);
 }

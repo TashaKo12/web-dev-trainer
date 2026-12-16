@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { gearCursor } from "../lib/cursors";
 import { drawGlyphs } from "./loadingGlyphs";
 
 // The loading screen: everything is in smoke, glowing signs of a robot world float above it; then the smoke drifts apart
@@ -100,6 +101,7 @@ export function LoadingScreen({ onDone }: { onDone: () => void }) {
 
     const start = performance.now();
     let frame = 0;
+    let shownGear = "";
     let clearAt = 0; // 0 — the smoke only swirls
 
     function clear() {
@@ -149,6 +151,8 @@ export function LoadingScreen({ onDone }: { onDone: () => void }) {
 
     function tick(now: number) {
       const ms = now - start;
+      const gear = gearCursor(calm ? 0 : Math.max(0, ms));
+      if (gear !== shownGear) root.style.cursor = shownGear = gear;
       if (!clearAt && ms >= SHOW_MS) clear();
       const t = clearAt ? Math.max(0, (now - clearAt) / (calm ? 300 : CLEAR_MS)) : 0;
       if (t >= 1) return finish();
