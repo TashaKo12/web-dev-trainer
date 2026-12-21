@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { Footprints, Lightbulb, Play, RotateCcw, Star, Trash2, Undo2 } from "lucide-react";
+import { BookOpen, Footprints, Lightbulb, Play, RotateCcw, Star, Trash2, Undo2 } from "lucide-react";
 import { readDraft, writeDraft } from "../lib/drafts";
 import { FitBox, FitDialog } from "../components/FitBox";
 import { useListRoom } from "../components/useRoomBelow";
@@ -31,10 +31,14 @@ import { programText } from "./theory";
 import { BODY_MAX, ProgramView, TOOL } from "./Program";
 import { finishLevel, levelOpen, useQuest } from "./progress";
 import { emitPixel } from "../lib/pixelBus";
+import { blockTopicIsNew } from "../components/TopicIntro";
+import { IF_TOPICS, ifTopicKey } from "./ifTopics";
+import { IfTopicIntro } from "./IfTopic";
 
 const MAX_BLOCKS = 40;
 const STEP_MS = 420;
 const CHECK_MS = 160;
+const FASTER = 0.5; // the second and the third variant: the program has already been seen
 
 const PRAISE = ["Ура, получилось!", "Вот это программа!", "Пиксель в восторге!", "Отличная работа, инженер!"];
 
@@ -82,8 +86,13 @@ export function QuestLevel() {
   return <LevelScreen key={`${bay}/${level}`} />;
 }
 
-/** The blocks the player had put together before leaving the level. */
-function savedProgram(id: string | null): Program {
+/** The blocks the player had put together before leaving the level, or the ones that stand there from the start. */
+function savedProgram(id: string | null, starter: Program): Program {
+  const p = readProgram(id);
+  return blockCount(p) ? p : starter;
+}
+
+function readProgram(id: string | null): Program {
   try {
     const p = JSON.parse(readDraft(id) ?? "null") as Program | null;
     return p && Object.keys(EMPTY_PROGRAM).every((k) => Array.isArray((p as Record<string, unknown>)[k])) ? p : EMPTY_PROGRAM;
@@ -92,13 +101,18 @@ function savedProgram(id: string | null): Program {
   }
 }
 
-/** Scrolls the box (and only the box, not the page) until the element in it is seen. */
-function showIn(box: HTMLElement, el: Element | null | undefined) {
-  if (!el) return;
-  const b = box.getBoundingClientRect();
-  const r = el.getBoundingClientRect();
-  if (r.bottom > b.bottom - 8) box.scrollTop += r.bottom - b.bottom + 12;
-  else if (r.top < b.top + 8) box.scrollTop -= b.top - r.top + 12;
+/** The part that is open for new commands at first: the empty «то» of the block that already stands there. */
+function firstPart(p: Program): string {
+  let path = "main";
+  let list = p.main;
+  while (list.length === 1) {
+    const n = list[0];
+    if (n.k === "if") return n.then.length ? "main" : `${path}/0.then`;
+    if (n.k === "cmd") break;
+    path += "/0.body";
+    list = n.body;
+  }
+  return "main";
 }
 
 function LevelScreen() {
@@ -117,8 +131,12 @@ function LevelScreen() {
   const best = useMemo(() => (level?.solution ? blockCount(level.solution) : level && maps[0] ? bestLength(maps[0], level.dir, level.blocks) : null), [level, maps]);
   const optionalIn = (g: (typeof maps)[number]) => g.cells.flat().filter((c) => c === "*" || c === "D").length;
 
-  const [program, setProgram] = useState<Program>(() => savedProgram(draftId));
-  const [into, setInto] = useState("main");
+  const starter = level?.starter ?? EMPTY_PROGRAM;
+  const [program, setProgram] = useState<Program>(() => savedProgram(draftId, starter));
+  const [into, setInto] = useState(() => firstPart(program));
+  // the last topic about «Если» up to this level: opens by itself before the level that needs it first
+  const topic = bay && level ? IF_TOPICS.filter((t) => bay.levels.slice(0, index + 1).some((l) => l.id === t.before)).pop() : undefined;
+  const [reading, setReading] = useState(() => !!topic && topic.before === level?.id && blockTopicIsNew(ifTopicKey(topic), (save.stars[topic.before] ?? 0) > 0));
   const [view, setView] = useState(0); // which variant is shown while editing
   const [results, setResults] = useState<RunResult[] | null>(null);
   const [shots, setShots] = useState<Shot[]>([]);
@@ -131,27 +149,14 @@ function LevelScreen() {
   const timer = useRef<ReturnType<typeof setTimeout>>();
 
   useEffect(() => {
-    if (blockCount(program) || readDraft(draftId)) writeDraft(draftId, JSON.stringify(program));
-  }, [program, draftId]);
-
-  // a long program scrolls inside its box: keep the command just added in sight
-  const count = blockCount(program);
-  const before = useRef(count);
-  useEffect(() => {
-    const box = side.list.current;
-    if (box && count > before.current) showIn(box, box.querySelector("[data-open]")?.lastElementChild);
-    before.current = count;
-  }, [count, side.list]);
-  // …and the command Pixel is doing now
-  useEffect(() => {
-    const box = side.list.current;
-    if (box && shown) showIn(box, box.querySelector("[data-active]"));
-  }, [shown, side.list]);
+    if ((blockCount(program) && program !== starter) || readDraft(draftId)) writeDraft(draftId, JSON.stringify(program));
+  }, [program, draftId, starter]);
 
   // a new level: start over
   useEffect(() => {
-    setProgram(savedProgram(draftId));
-    setInto("main");
+    const saved = savedProgram(draftId, starter);
+    setProgram(saved);
+    setInto(firstPart(saved));
     setView(0);
     setResults(null);
     setShots([]);
@@ -173,6 +178,8 @@ function LevelScreen() {
         </Link>
       </div>
     );
+
+  if (reading && topic) return <IfTopicIntro topic={topic} exit={bay.exit} passed={(save.stars[topic.before] ?? 0) > 0} onDone={() => setReading(false)} />;
 
   const running = results !== null;
   const done = running && shown >= shots.length;
@@ -306,7 +313,7 @@ function LevelScreen() {
       // a short pause when the next variant starts; a wall check is only a quick flash
       const nextShot = list[i];
       const isCheck = nextShot && rs[nextShot.v].frames[nextShot.i]?.event === "check";
-      timer.current = setTimeout(tick, nextShot?.i === 0 ? 900 : isCheck ? CHECK_MS : STEP_MS);
+      timer.current = setTimeout(tick, nextShot?.i === 0 ? 900 : (isCheck ? CHECK_MS : STEP_MS) * (nextShot?.v ? FASTER : 1));
     };
     timer.current = setTimeout(tick, STEP_MS);
   }
@@ -345,10 +352,24 @@ function LevelScreen() {
           </p>
           <h1 className="text-2xl font-extrabold text-slate-800 sm:text-3xl low:!text-xl dark:text-slate-100">{level.title}</h1>
         </div>
-        <div className="flex gap-0.5" aria-label={`Лучший результат: ${gotStars} из 3 звёзд`}>
-          {[1, 2, 3].map((n) => (
-            <Star key={n} className={`h-7 w-7 ${n <= gotStars ? "text-amber-400" : "text-slate-300"}`} fill="currentColor" strokeWidth={1.5} />
-          ))}
+        <div className="flex items-center gap-3">
+          <div className="flex gap-0.5" aria-label={`Лучший результат: ${gotStars} из 3 звёзд`}>
+            {[1, 2, 3].map((n) => (
+              <Star key={n} className={`h-7 w-7 ${n <= gotStars ? "text-amber-400" : "text-slate-300"}`} fill="currentColor" strokeWidth={1.5} />
+            ))}
+          </div>
+          {topic && (
+            <button
+              type="button"
+              onClick={() => {
+                stop();
+                setReading(true);
+              }}
+              className="inline-flex items-center gap-1.5 rounded-full border-2 border-violet-200 bg-white px-4 py-1.5 text-sm font-extrabold text-violet-600 low:py-0.5 hover:border-violet-400"
+            >
+              <BookOpen className="h-4 w-4" strokeWidth={2.4} /> Теория
+            </button>
+          )}
         </div>
       </div>
 
@@ -442,10 +463,10 @@ function LevelScreen() {
                 <button
                   type="button"
                   onClick={() => {
-                    setInto("main");
-                    change(() => EMPTY_PROGRAM);
+                    setInto(firstPart(starter));
+                    change(() => starter);
                   }}
-                  disabled={!total}
+                  disabled={!total || program === starter}
                   className="rounded-full p-2 text-slate-400 hover:bg-rose-50 hover:text-rose-500 disabled:opacity-30"
                   aria-label="Очистить программу"
                   title="Очистить всё"
@@ -454,8 +475,9 @@ function LevelScreen() {
                 </button>
               </div>
             </div>
-            <div ref={side.list} style={{ maxHeight: side.room }} className="-m-1 overflow-y-auto p-1">
-            <FitBox room={side.room === undefined ? undefined : side.room - 9}>
+            {/* the whole program is always in sight: a long one gets smaller, it never scrolls */}
+            <div ref={side.list} className="-m-1 p-1">
+            <FitBox grow room={side.room === undefined ? undefined : side.room - 9}>
             <ProgramView
               program={program}
               into={into}

@@ -10,6 +10,9 @@ import { Diploma } from "../quest/Diploma";
 import { StationBoard } from "./StationBoard";
 import { deckDone, deckOpen, finaleOf, levelOpen, levelsOf, StationMap, stationStars, useStationOpen } from "./StationMap";
 import { mapsOf, STATIONS, type Deck, type Station, type StationLevel } from "./data";
+import { blockTopicIsNew } from "../components/TopicIntro";
+import { WORD_TOPICS, wordTopicKey } from "./ifTopics";
+import { WordTopicIntro } from "./IfTopic";
 import { initial, parse, parseGrid, run, type RunResult, type State } from "./engine";
 import { FitBox, FitDialog } from "../components/FitBox";
 import { useRoomBelow } from "../components/useRoomBelow";
@@ -132,7 +135,8 @@ function DeckPage({ station, deck }: { station: Station; deck: Deck }) {
   const save = stationStars[station.id].use();
   const open = useStationOpen(station);
   const home = `/${station.id}`;
-  const [theory, setTheory] = useState(() => deck.levels.every((l) => !(save.stars[l.id] > 0)));
+  // a deck whose first level has its own topic shows that one instead: not two pages in a row
+  const [theory, setTheory] = useState(() => deck.levels.every((l) => !(save.stars[l.id] > 0)) && !WORD_TOPICS.some((t) => t.station === station.id && t.before === deck.levels[0].id));
   const finale = deck === finaleOf(station);
 
   if (!open) return <Locked {...station.closed} />;
@@ -246,7 +250,7 @@ function CodeEditor({
         wrap="off"
         placeholder={"вперёд\nсвети"}
         aria-label="Код Пикселя"
-        className="min-w-0 flex-1 resize-none overflow-x-auto bg-transparent px-3 py-3 text-[#a7f3d0] caret-[#fde047] outline-none placeholder:text-[#334155]"
+        className="min-w-0 flex-1 resize-none overflow-x-auto overflow-y-hidden bg-transparent px-3 py-3 text-[#a7f3d0] caret-[#fde047] outline-none placeholder:text-[#334155]"
         style={{ height: `${count * 1.75 + 1.5}rem` }}
       />
     </div>
@@ -290,7 +294,10 @@ function LevelScreen({ station }: { station: Station }) {
   const maps = useMemo(() => (level ? mapsOf(level).map((m) => ({ ...m, grid: parseGrid(m.map) })) : []), [level]);
   const best = useMemo(() => (level ? bestOf(station, level) : 0), [station, level]);
   const [picked, setPicked] = useState(0); // the map the child looks at while nothing runs
-  const [code, setCode] = useState(() => readDraft(draft) ?? "");
+  const [code, setCode] = useState(() => {
+    const saved = readDraft(draft);
+    return saved?.trim() ? saved : (level?.starter ?? "");
+  });
   const [result, setResult] = useState<Show | null>(null);
   const [shown, setShown] = useState(0);
   const [allWords, setAllWords] = useState(false); // a render after it opens: the column finds its size again
@@ -301,6 +308,9 @@ function LevelScreen({ station }: { station: Station }) {
   const [hint, setHint] = useState(false);
   const [won, setWon] = useState<{ stars: number; count: number } | null>(null);
   const [theory, setTheory] = useState<GameTheory | null>(null);
+  // the last topic about «если» up to this level: opens by itself before the level that needs it first
+  const topic = deck && WORD_TOPICS.filter((t) => t.station === station.id && deck.levels.slice(0, deck.levels.indexOf(level) + 1).some((l) => l.id === t.before)).pop();
+  const [reading, setReading] = useState(() => !!topic && topic.before === level.id && blockTopicIsNew(wordTopicKey(topic), (save.stars[level.id] ?? 0) > 0));
 
   const playing = result !== null && shown < result.frames.length - 1;
 
@@ -333,6 +343,7 @@ function LevelScreen({ station }: { station: Station }) {
   if (!open) return <Locked {...station.closed} />;
   if (!levelOpen(station, save.stars, index)) return <Locked text="Этот уровень пока закрыт. Пройди предыдущий!" to={home} label={station.map} />;
 
+  if (reading && topic) return <WordTopicIntro topic={topic} passed={(save.stars[topic.before] ?? 0) > 0} onDone={() => setReading(false)} />;
   if (theory)
     return (
       <div>
@@ -356,7 +367,8 @@ function LevelScreen({ station }: { station: Station }) {
     const p = parse(code, station.lang);
     setWon(null);
     if (!p.prog) {
-      setMistakes((m) => m + 1);
+      // an empty place in the code that was given is not a misspelled word
+      if (!(level.starter && p.msg.includes("пусто"))) setMistakes((m) => m + 1);
       setErrorLine(p.line || null);
       setMessage({ tone: "bad", text: p.msg });
       setResult(null);
@@ -423,7 +435,7 @@ function LevelScreen({ station }: { station: Station }) {
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Stars n={save.stars[level.id] ?? 0} size="h-6 w-6" />
-          <button type="button" onClick={() => setTheory(deck.theory)} className="inline-flex items-center gap-1.5 rounded-full border-2 border-violet-200 bg-white px-4 py-1.5 text-sm font-extrabold text-violet-600 low:py-0.5 hover:border-violet-400">
+          <button type="button" onClick={() => (topic ? setReading(true) : setTheory(deck.theory))} className="inline-flex items-center gap-1.5 rounded-full border-2 border-violet-200 bg-white px-4 py-1.5 text-sm font-extrabold text-violet-600 low:py-0.5 hover:border-violet-400">
             <BookOpen className="h-4 w-4" strokeWidth={2.4} /> Теория
           </button>
           <button type="button" onClick={() => setTheory(station.language)} className="rounded-full border-2 border-slate-200 bg-white px-4 py-1.5 text-sm font-bold text-slate-500 low:py-0.5 hover:border-violet-300">
@@ -439,7 +451,7 @@ function LevelScreen({ station }: { station: Station }) {
             message?.tone === "bad" ? "border-rose-200 bg-rose-50 text-rose-800" : message ? "border-emerald-200 bg-emerald-50 text-emerald-800" : "border-orange-200 bg-orange-50 text-slate-700"
           }`}
         >
-          {message?.text ?? level.intro}
+          {message?.text ?? (level.starter && code === level.starter ? `${level.intro} «Если» уже стоит в коде — допиши команды.` : level.intro)}
           {hint && (
             <p className="mt-2 flex items-start gap-2 text-sm text-amber-800">
               <Lightbulb className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={2} /> {level.hint}
@@ -490,16 +502,15 @@ function LevelScreen({ station }: { station: Station }) {
 
         <div ref={side.ref} className="self-start">
         <FitBox room={side.room} min={0.55} className="flex flex-col gap-4 low:gap-2.5">
-          <div className="flex min-h-0 flex-col rounded-xl border border-[#e6e7ee] bg-white p-4 shadow-sm low:p-2.5">
+          <div className="flex shrink-0 flex-col rounded-xl border border-[#e6e7ee] bg-white p-4 shadow-sm low:p-2.5">
             <div className="mb-2 flex shrink-0 flex-wrap items-center justify-between gap-2">
               <p className="text-sm font-extrabold uppercase tracking-wide text-slate-500">Код Пикселя</p>
               <p className="text-sm font-bold text-slate-400">
                 {count} {lines(count)} · цель — не больше {best}
               </p>
             </div>
-            <div className="min-h-[7rem] overflow-y-auto rounded-2xl">
-              <CodeEditor value={code} onChange={edit} readOnly={playing} active={result ? state.line : null} error={errorLine} />
-            </div>
+            {/* the whole program is always in sight: when it is long, the cheat sheet gives way and everything gets smaller */}
+            <CodeEditor value={code} onChange={edit} readOnly={playing} active={result ? state.line : null} error={errorLine} />
             <div className="mt-3 flex shrink-0 flex-wrap gap-2 low:mt-2">
               <button
                 type="button"
@@ -519,7 +530,7 @@ function LevelScreen({ station }: { station: Station }) {
             </div>
           </div>
 
-          <div className="min-h-[8rem] shrink overflow-y-auto rounded-xl border border-[#e6e7ee] bg-white p-4 shadow-sm low:min-h-[6rem] low:p-2.5">
+          <div className={`${code.split("\n").length > 10 ? "lg:max-h-[7rem] low:max-h-[7rem]" : ""} min-h-[7rem] shrink overflow-y-auto rounded-xl border border-[#e6e7ee] bg-white p-4 shadow-sm low:p-2.5`}>
             <p className="mb-2 text-sm font-extrabold uppercase tracking-wide text-slate-500">Шпаргалка</p>
             <ul className="grid gap-1.5 sm:grid-cols-2">
               {known.map((w, i) => (

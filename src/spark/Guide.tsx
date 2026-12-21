@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { ChevronDown, Pause, Play, ShieldAlert } from "lucide-react";
-import { useReadingPause, waitLabel } from "../components/readingPause";
+import { TopicCard } from "../components/TopicIntro";
 import { solve, type Setup } from "./circuit";
 import { CircuitBoard } from "./CircuitBoard";
 import { CHAPTERS, ITEMS } from "./data";
@@ -104,28 +104,12 @@ function TopicBody({ topic }: { topic: Topic }) {
   );
 }
 
-/** A new thing right before the level that needs it: the first time it cannot be skipped for 20 seconds. */
+/** A new thing right before the level that needs it. */
 export function TopicIntro({ topic, step, total, onDone }: { topic: Topic; step: number; total: number; onDone: () => void }) {
-  const left = useReadingPause(topicKey(topic));
-  useEffect(() => {
-    window.scrollTo(0, 0); // returns a promise in new browsers: it must not become the clean-up of the effect
-  }, [topic]);
   return (
-    <div className="mx-auto max-w-6xl">
-      <div className="rounded-2xl border border-[#e6e7ee] bg-white p-5 shadow-sm sm:p-6 low:p-4">
-        <p className="text-sm font-extrabold uppercase tracking-wide text-violet-500">✨ Новое перед уровнем{total > 1 ? ` · ${step} из ${total}` : ""}</p>
-        <h1 className="mb-4 text-2xl font-extrabold text-slate-800 sm:text-3xl low:mb-2">
-          {topic.emoji} {topic.title}
-        </h1>
-        <TopicBody topic={topic} />
-      </div>
-      {/* always in sight, however long the text is */}
-      <div className="sticky bottom-3 z-10 mt-4 flex justify-center low:mt-2">
-        <button type="button" onClick={onDone} disabled={left > 0} className="rounded-lg bg-[#4d16c9] px-8 py-3 text-lg font-extrabold tabular-nums text-white shadow-lg hover:bg-[#4514b5] disabled:cursor-wait disabled:bg-[#8b74d6] low:py-2">
-          {left > 0 ? waitLabel(left) : step < total ? "Дальше" : "Понятно, к уровню!"}
-        </button>
-      </div>
-    </div>
+    <TopicCard readKey={topicKey(topic)} title={`${topic.emoji} ${topic.title}`} step={step} total={total} onDone={onDone}>
+      <TopicBody topic={topic} />
+    </TopicCard>
   );
 }
 

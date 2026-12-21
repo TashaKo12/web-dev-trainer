@@ -25,6 +25,8 @@ export type Level = {
    * Its block count is the goal for the second star. Without it, the goal is the shortest plain program.
    */
   solution?: Program;
+  /** Blocks that already stand in the program: the first levels where «Если» appears in a new way. */
+  starter?: Program;
 };
 
 export type Bay = {

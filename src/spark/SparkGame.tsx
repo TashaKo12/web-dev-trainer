@@ -14,8 +14,7 @@ import { LevelPath, PrizeSlot, SealedFinale, StationCard } from "../quest/Statio
 import { solve, type Block, type Setup } from "./circuit";
 import { CircuitBoard } from "./CircuitBoard";
 import { CHAPTERS, checkCircuit, checkProgram, ITEMS, SHORT_TEXT, SPARK_INTRO, SPARK_LEVELS, SPARK_OUTRO, SPARK_START, startSetup, type Chapter, type Show } from "./data";
-import { needsReading } from "../components/readingPause";
-import { isTeacher } from "../lib/teacher";
+import { topicIsNew } from "../components/TopicIntro";
 import { GuidePage, TopicIntro, TopicList } from "./Guide";
 import { topicKey, TOPICS, topicsFor } from "./topics";
 import { ProgramBlocks } from "./ProgramBlocks";
@@ -241,12 +240,8 @@ export function SparkLevelPage() {
   return chapter ? <ChapterPage key={level} chapter={chapter} /> : <LevelScreen key={level} id={level ?? ""} />;
 }
 
-/** What the level meets for the first time and has not been read yet. The teacher sees it too, once a visit and without waiting. */
-const shownToTeacher = new Set<string>();
-function newTopics(levelId: string, passed: boolean) {
-  const here = TOPICS.filter((t) => t.before === levelId);
-  return isTeacher() ? here.filter((t) => !shownToTeacher.has(t.id)) : passed ? [] : here.filter((t) => needsReading(topicKey(t)));
-}
+/** What the level meets for the first time and has not been read yet. */
+const newTopics = (levelId: string, passed: boolean) => TOPICS.filter((t) => t.before === levelId && topicIsNew(topicKey(t), passed));
 
 const BOX = "rounded-xl border border-[#e6e7ee] bg-white p-4 shadow-sm low:p-2.5";
 const LABEL = "mb-2 text-sm font-extrabold uppercase tracking-wide text-slate-500";
@@ -311,10 +306,7 @@ function LevelScreen({ id }: { id: string }) {
         topic={fresh[read]}
         step={read + 1}
         total={fresh.length}
-        onDone={() => {
-          shownToTeacher.add(fresh[read].id);
-          setRead(read + 1);
-        }}
+        onDone={() => setRead(read + 1)}
       />
     );
   if (theory === "chapter") return <TheoryCard theory={chapter.theory} onDone={() => setTheory(null)} doneLabel="Понятно, чиним дальше!" />;
@@ -422,7 +414,7 @@ function LevelScreen({ id }: { id: string }) {
         </div>
 
         <div ref={side.ref} className="self-start">
-          <FitBox room={side.room} min={0.55} className="flex flex-col gap-4 overflow-y-auto low:gap-2.5">
+          <FitBox grow room={side.room} min={0.5} className="flex flex-col gap-4 low:gap-2.5">
             {slot && (
               <div className={BOX}>
                 <p className={LABEL}>Что положить в пустое место?</p>

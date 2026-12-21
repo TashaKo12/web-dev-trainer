@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { ArrowUp, Check, Droplets, GitBranch, Minus, Plus, Repeat, RotateCcw, RotateCw, Star, Undo, X, type LucideIcon } from "lucide-react";
 import { ownerOf, parentOf, type Cmd, type Frame, type Node, type Program, type Tool } from "./engine";
 
@@ -17,14 +17,16 @@ export const TOOL: Record<Tool, { label: string; icon: LucideIcon; cls: string }
 };
 
 export const LOOP_MIN = 2;
-export const LOOP_MAX = 12;
+export const LOOP_MAX = 25;
 export const BODY_MAX = 8;
 
 type Props = {
   program: Program;
-  /** The container new commands go into. */
+  /** The container new commands go into ("" — nowhere). */
   into: string;
   onInto: (cpath: string) => void;
+  /** The program is only shown (in the theory): it has no buttons to change it. */
+  shown?: boolean;
   onChange: (update: (p: Program) => Program) => void;
   frame: Frame | null;
   failed: string | null;
@@ -32,6 +34,47 @@ type Props = {
   onRemove: (nodePath: string) => void;
   onSetCount: (nodePath: string, n: number) => void;
 };
+
+/** + and − of a loop: a click changes the number by one, holding the button keeps changing it. */
+function CountButton({ step, disabled, label, children }: { step: () => void; disabled: boolean; label: string; children: ReactNode }) {
+  const latest = useRef(step);
+  latest.current = step;
+  const timer = useRef<ReturnType<typeof setTimeout>>();
+  const held = useRef(false);
+  const stop = () => clearTimeout(timer.current);
+  useEffect(() => stop, []);
+  useEffect(() => {
+    if (disabled) stop();
+  }, [disabled]);
+  const again = () => {
+    held.current = true;
+    latest.current();
+    timer.current = setTimeout(again, 110);
+  };
+  return (
+    <button
+      type="button"
+      disabled={disabled}
+      aria-label={label}
+      onPointerDown={() => {
+        held.current = false;
+        stop();
+        timer.current = setTimeout(again, 450);
+      }}
+      onPointerUp={stop}
+      onPointerLeave={stop}
+      onPointerCancel={stop}
+      onContextMenu={(e) => e.preventDefault()}
+      onClick={() => {
+        if (!held.current) step();
+        held.current = false;
+      }}
+      className="touch-manipulation select-none rounded-full bg-white p-1 text-amber-700 shadow-sm disabled:opacity-30"
+    >
+      {children}
+    </button>
+  );
+}
 
 function Tile({ c, label, active, failed, onRemove }: { c: Cmd; label: string; active: boolean; failed: boolean; onRemove: () => void }) {
   const b = TOOL[c];
@@ -77,6 +120,9 @@ function Container({
   tone: string;
 }) {
   const open = props.into === cpath;
+  // many boxes one under another would not fit the screen: the program goes on in the next column, like in a newspaper
+  const boxes = cpath === "main" ? list.filter((n) => n.k !== "cmd").length : 0;
+  const columns = boxes > 6 ? 3 : boxes > 2 ? 2 : 1;
   return (
     <ol
       data-open={open || undefined}
@@ -84,11 +130,12 @@ function Container({
         e.stopPropagation();
         props.onInto(cpath);
       }}
-      className={`flex min-h-[3.25rem] cursor-pointer flex-wrap items-start gap-1.5 rounded-xl p-1.5 transition ${tone} ${
+      style={columns > 1 ? { columnCount: columns, columnGap: "0.5rem" } : undefined}
+      className={`${columns > 1 ? "program-columns" : "flex flex-wrap items-start gap-1.5"} min-h-[3.25rem] cursor-pointer rounded-xl p-1.5 transition ${tone} ${
         open ? "ring-4 ring-amber-300/80" : "ring-1 ring-transparent hover:ring-amber-200"
       }`}
     >
-      {list.length === 0 && <li className="self-center px-1 text-sm font-semibold opacity-70">{open ? "Нажимай команды — они попадут сюда" : empty}</li>}
+      {list.length === 0 && <li className="self-center px-1 text-sm font-semibold opacity-70">{open ? "Нажимай команды — они попадут сюда" : props.shown ? "пусто" : empty}</li>}
       {list.map((n, i) => (
         <NodeView key={i} node={n} path={`${cpath}/${i}`} label={String(i + 1)} props={props} />
       ))}
@@ -99,10 +146,10 @@ function Container({
 function Box({ path, props, cls, head, children }: { path: string; props: Props; cls: string; head: ReactNode; children: ReactNode }) {
   const failed = props.failed?.startsWith(path) ?? false;
   return (
-    <li className={`w-full rounded-2xl border-2 p-2 ${cls} ${failed ? "ring-4 ring-rose-400" : ""}`} onClick={(e) => e.stopPropagation()}>
+    <li className={`node-box w-full rounded-2xl border-2 p-2 ${cls} ${failed ? "ring-4 ring-rose-400" : ""}`} onClick={(e) => e.stopPropagation()}>
       <div className="mb-1.5 flex flex-wrap items-center gap-2">
         {head}
-        <span className="ml-auto flex items-center gap-1">
+        <span className={`ml-auto flex items-center gap-1 ${props.shown ? "hidden" : ""}`}>
           <button
             type="button"
             onClick={() => props.onRemove(path)}
@@ -144,13 +191,13 @@ function NodeView({ node, path, label, props }: { node: Node; path: string; labe
           <>
             <Chip tool="loop" text={`${label}. Повтори`} />
             <span className="inline-flex items-center gap-1">
-              <button type="button" onClick={() => props.onSetCount(path, Math.max(LOOP_MIN, node.n - 1))} disabled={node.n <= LOOP_MIN} className="rounded-full bg-white p-1 text-amber-700 shadow-sm disabled:opacity-30" aria-label="Меньше раз">
+              <CountButton step={() => props.onSetCount(path, Math.max(LOOP_MIN, node.n - 1))} disabled={node.n <= LOOP_MIN} label="Меньше раз">
                 <Minus className="h-4 w-4" strokeWidth={3} />
-              </button>
+              </CountButton>
               <span className="w-7 text-center text-xl font-black text-amber-700">{node.n}</span>
-              <button type="button" onClick={() => props.onSetCount(path, Math.min(LOOP_MAX, node.n + 1))} disabled={node.n >= LOOP_MAX} className="rounded-full bg-white p-1 text-amber-700 shadow-sm disabled:opacity-30" aria-label="Больше раз">
+              <CountButton step={() => props.onSetCount(path, Math.min(LOOP_MAX, node.n + 1))} disabled={node.n >= LOOP_MAX} label="Больше раз">
                 <Plus className="h-4 w-4" strokeWidth={3} />
-              </button>
+              </CountButton>
               <span className="text-sm font-extrabold">раз</span>
             </span>
             {round !== undefined && <span className="rounded-full bg-amber-200 px-2 py-0.5 text-xs font-extrabold text-amber-800">круг {round + 1} из {node.n}</span>}
@@ -224,7 +271,7 @@ export function ProgramView(props: Props & { withFn: boolean }) {
         {props.withFn && <p className="mb-1 text-sm font-extrabold text-slate-500">Программа:</p>}
         <Container cpath="main" list={props.program.main} props={props} empty="Тут пока пусто…" tone="bg-slate-100 text-slate-400" />
       </div>
-      {props.into !== "main" && props.into !== "fn" && (
+      {!props.shown && props.into !== "main" && props.into !== "fn" && (
         <button
           type="button"
           onClick={() => props.onInto(parentOf(ownerOf(props.into)))}

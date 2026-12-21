@@ -4,6 +4,7 @@ import { BAYS, DIARY } from "./data";
 import { Dialogue } from "./Dialogue";
 import { TheoryButton, TheoryCard } from "../components/GameTheory";
 import { BAY_THEORY } from "./theory";
+import { IF_TOPICS } from "./ifTopics";
 import { QuestDiploma } from "./Diploma";
 import { LevelPath } from "./StationParts";
 import { bayDone, bayOpen, levelOpen, markIntro, markOutro, useQuest } from "./progress";
@@ -19,7 +20,8 @@ export function QuestBay() {
   const [screen, setScreen] = useState<"secret" | "diploma" | null>(null);
   const navigate = useNavigate();
   // the theory comes after the bay's story, before its first level; later it opens with the «Теория» button
-  const [theory, setTheory] = useState(() => !!bay && bay.levels.every((l) => !(save.stars[l.id] > 0)));
+  // (a bay whose first level has its own topic shows that one instead: not two pages in a row)
+  const [theory, setTheory] = useState(() => !!bay && !IF_TOPICS.some((t) => t.before === bay.levels[0].id) && bay.levels.every((l) => !(save.stars[l.id] > 0)));
 
   if (!bay) return <p className="text-center text-slate-500">Такого отсека нет. <Link to="/quest" className="font-bold text-violet-600">На карту станции</Link></p>;
   if (!bayOpen(save, bay.id))

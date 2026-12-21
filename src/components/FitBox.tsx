@@ -2,8 +2,9 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "re
 import { createPortal } from "react-dom";
 
 /** Makes its content smaller, just enough to fit the given height (px), so that no scroll bar is needed.
- *  Below `min` the text would be too small to read: the content then keeps that size and whoever is around may scroll. */
-export function FitBox({ room, min = 0.45, className, children }: { room: number | undefined; min?: number; className?: string; children: ReactNode }) {
+ *  Below `min` the text would be too small to read: the content then keeps that size and whoever is around may scroll.
+ *  `grow` — nothing inside may be cut or scrolled (a program): then the box gets taller than the room, and the page with it. */
+export function FitBox({ room, min = 0.45, grow = false, className, children }: { room: number | undefined; min?: number; grow?: boolean; className?: string; children: ReactNode }) {
   const outer = useRef<HTMLDivElement>(null);
   const inner = useRef<HTMLDivElement>(null);
   const fit = () => {
@@ -17,7 +18,7 @@ export function FitBox({ room, min = 0.45, className, children }: { room: number
       z = Math.max(min, z - 0.04);
       i.style.setProperty("zoom", String(z));
     }
-    if (room !== undefined && o.offsetHeight > room) i.style.maxHeight = `${room / z}px`;
+    if (!grow && room !== undefined && o.offsetHeight > room) i.style.maxHeight = `${room / z}px`;
   };
   // the content may change with every render: the size is found before the screen is painted
   useLayoutEffect(fit);

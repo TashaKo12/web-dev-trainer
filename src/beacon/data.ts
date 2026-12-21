@@ -26,6 +26,8 @@ export type StationLevel = {
   /** Words the program must use: the level is about them. */
   require?: string[];
   boss?: boolean;
+  /** Code that already stands in the editor: the first levels where «если» appears in a new way. */
+  starter?: string;
 };
 
 export type Deck = {

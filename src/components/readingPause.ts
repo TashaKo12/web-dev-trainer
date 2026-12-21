@@ -20,7 +20,7 @@ function wasRead(text: string) {
   }
 }
 
-function markRead(text: string) {
+export function markRead(text: string) {
   if (isTeacher() || wasRead(text)) return;
   seen.add(text);
   try {
