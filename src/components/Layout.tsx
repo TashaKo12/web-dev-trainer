@@ -14,6 +14,7 @@ import { courseOfPath, isFree } from "../lib/courses";
 import { HUB_URL } from "../lib/cloudConfig";
 import { PixelBuddy } from "./PixelBuddy";
 import { GameToast } from "./GameToast";
+import { NewVersionNote } from "./NewVersionNote";
 import { formatCode, getAdminSession, useAccount, useCourseOpen } from "../lib/cloud";
 import { ThemeToggle } from "./ThemeToggle";
 
@@ -111,6 +112,7 @@ export function Layout() {
   return (
     <div className="min-h-screen text-slate-800 md:pl-[4.25rem] dark:text-slate-100">
       <AnimatedBackground />
+      <NewVersionNote />
       <SideRail pathname={pathname} />
       <header className="sticky top-0 z-20 border-b border-[#e6e7ee] bg-white dark:border-slate-800/80 dark:bg-slate-950/90 dark:backdrop-blur-md">
         <div className={`flex items-center justify-between gap-3 px-5 sm:px-7 ${level ? "py-3 low:py-1" : "py-3"}`}>

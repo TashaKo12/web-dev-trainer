@@ -121,8 +121,8 @@ function Container({
 }) {
   const open = props.into === cpath;
   // many boxes one under another would not fit the screen: the program goes on in the next column, like in a newspaper
-  const boxes = cpath === "main" ? list.filter((n) => n.k !== "cmd").length : 0;
-  const columns = boxes > 6 ? 3 : boxes > 2 ? 2 : 1;
+  const boxes = list.filter((n) => n.k !== "cmd").length;
+  const columns = cpath !== "main" ? 1 : boxes > 6 ? 3 : boxes > 2 ? 2 : 1;
   return (
     <ol
       data-open={open || undefined}
@@ -137,16 +137,17 @@ function Container({
     >
       {list.length === 0 && <li className="self-center px-1 text-sm font-semibold opacity-70">{open ? "Нажимай команды — они попадут сюда" : props.shown ? "пусто" : empty}</li>}
       {list.map((n, i) => (
-        <NodeView key={i} node={n} path={`${cpath}/${i}`} label={String(i + 1)} props={props} />
+        <NodeView key={i} node={n} path={`${cpath}/${i}`} label={String(i + 1)} props={props} beside={boxes > 1} />
       ))}
     </ol>
   );
 }
 
-function Box({ path, props, cls, head, children }: { path: string; props: Props; cls: string; head: ReactNode; children: ReactNode }) {
+/** `beside` — there are more boxes in the same list: they stand side by side when there is room. */
+function Box({ path, props, beside, cls, head, children }: { path: string; props: Props; beside: boolean; cls: string; head: ReactNode; children: ReactNode }) {
   const failed = props.failed?.startsWith(path) ?? false;
   return (
-    <li className={`node-box w-full rounded-2xl border-2 p-2 ${cls} ${failed ? "ring-4 ring-rose-400" : ""}`} onClick={(e) => e.stopPropagation()}>
+    <li className={`node-box ${beside ? "min-w-0 flex-[1_1_15rem]" : "w-full"} rounded-2xl border-2 p-2 ${cls} ${failed ? "ring-4 ring-rose-400" : ""}`} onClick={(e) => e.stopPropagation()}>
       <div className="mb-1.5 flex flex-wrap items-center gap-2">
         {head}
         <span className={`ml-auto flex items-center gap-1 ${props.shown ? "hidden" : ""}`}>
@@ -175,7 +176,7 @@ function Chip({ tool, text }: { tool: Tool; text: string }) {
   );
 }
 
-function NodeView({ node, path, label, props }: { node: Node; path: string; label: string; props: Props }) {
+function NodeView({ node, path, label, props, beside }: { node: Node; path: string; label: string; props: Props; beside: boolean }) {
   const f = props.frame;
   if (node.k === "cmd")
     return <Tile c={node.c} label={label} active={f?.path === path || f?.caller === path} failed={props.failed === path} onRemove={() => props.onRemove(path)} />;
@@ -186,6 +187,7 @@ function NodeView({ node, path, label, props }: { node: Node; path: string; labe
       <Box
         path={path}
         props={props}
+        beside={beside}
         cls="border-amber-300 bg-amber-50 text-amber-800"
         head={
           <>
@@ -213,6 +215,7 @@ function NodeView({ node, path, label, props }: { node: Node; path: string; labe
       <Box
         path={path}
         props={props}
+        beside={beside}
         cls="border-teal-300 bg-teal-50 text-teal-800"
         head={
           <>
@@ -230,6 +233,7 @@ function NodeView({ node, path, label, props }: { node: Node; path: string; labe
     <Box
       path={path}
       props={props}
+      beside={beside}
       cls="border-blue-300 bg-blue-50 text-blue-800"
       head={
         <>
