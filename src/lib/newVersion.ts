@@ -57,6 +57,8 @@ export function saveAndReload() {
 }
 
 export function watchNewVersion() {
+  // the browser may have opened an old saved copy of the page
+  setTimeout(check, 5000);
   setInterval(check, CHECK_EVERY);
   document.addEventListener("visibilitychange", check);
   window.addEventListener("hashchange", () => isOld && saveAndReload());

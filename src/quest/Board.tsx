@@ -31,9 +31,16 @@ export function useCellSize(w: number, h: number) {
     fit();
     const ro = new ResizeObserver(fit);
     ro.observe(el);
+    // the text above the map can get taller or lower: that moves the map, but does not change its width
+    for (let up: HTMLElement | null = el; up && up !== document.documentElement; up = up.parentElement) {
+      for (let s = up.previousElementSibling; s; s = s.previousElementSibling) ro.observe(s);
+      ro.observe(up);
+    }
     window.addEventListener("resize", fit);
+    const t = setTimeout(fit, 300); // after fonts settle
     return () => {
       ro.disconnect();
+      clearTimeout(t);
       window.removeEventListener("resize", fit);
     };
   }, [w, h]);
