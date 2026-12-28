@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type KeyboardEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from "react";
 import { Link, Navigate, useLocation, useNavigate, useParams } from "react-router-dom";
 import { BookOpen, FastForward, Lightbulb, Play, RotateCcw, Star } from "lucide-react";
 import { readDraft, writeDraft } from "../lib/drafts";
@@ -198,12 +198,14 @@ function CodeEditor({
   readOnly,
   active,
   error,
+  area,
 }: {
   value: string;
   onChange: (v: string) => void;
   readOnly: boolean;
   active: number | null;
   error: number | null;
+  area: RefObject<HTMLTextAreaElement | null>;
 }) {
   const count = Math.max(value.split("\n").length, 8);
   function insert(el: HTMLTextAreaElement, text: string) {
@@ -240,6 +242,7 @@ function CodeEditor({
         ))}
       </div>
       <textarea
+        ref={area}
         value={value}
         onChange={(e) => onChange(e.target.value)}
         onKeyDown={onKeyDown}
@@ -312,6 +315,8 @@ function LevelScreen({ station }: { station: Station }) {
   const topic = deck && WORD_TOPICS.filter((t) => t.station === station.id && deck.levels.slice(0, deck.levels.indexOf(level) + 1).some((l) => l.id === t.before)).pop();
   const [reading, setReading] = useState(() => !!topic && topic.before === level.id && blockTopicIsNew(wordTopicKey(topic), (save.stars[level.id] ?? 0) > 0));
 
+  const area = useRef<HTMLTextAreaElement>(null);
+
   const playing = result !== null && shown < result.frames.length - 1;
 
   // play the run frame by frame, then tell what happened
@@ -361,6 +366,21 @@ function LevelScreen({ station }: { station: Station }) {
     setShown(0);
     setErrorLine(null);
     setMessage(null);
+  }
+
+  /** A press on a word of the cheat sheet: it goes to the empty line with the cursor, or to a new line under it. */
+  function type(word: string) {
+    const el = area.current;
+    if (!el || playing) return;
+    const at = document.activeElement === el ? el.selectionStart : code.length;
+    const from = code.lastIndexOf("\n", at - 1) + 1;
+    const end = code.indexOf("\n", at) < 0 ? code.length : code.indexOf("\n", at);
+    const before = code.slice(0, end) + (code.slice(from, end).trim() ? "\n" : "") + word;
+    edit(before + code.slice(end));
+    requestAnimationFrame(() => {
+      el.focus();
+      el.setSelectionRange(before.length, before.length);
+    });
   }
 
   function start() {
@@ -418,6 +438,8 @@ function LevelScreen({ station }: { station: Station }) {
         ]
           .map((b, i, list) => ({ ...b, words: [...new Set(b.words)].filter((w) => !list.slice(0, i).some((p) => p.words.includes(w))) }))
           .filter((b) => b.words.length);
+  // only the very first words may be pressed: from the second deck on, the child writes everything
+  const pressable = station.id === "beacon" && deck.id === 1;
   const next = all[index + 1];
   const deckFinished = deck.levels[deck.levels.length - 1].id === level.id;
 
@@ -501,7 +523,7 @@ function LevelScreen({ station }: { station: Station }) {
         </div>
 
         <div ref={side.ref} className="self-start">
-        <FitBox room={side.room} min={0.55} className="flex flex-col gap-4 low:gap-2.5">
+        <FitBox room={side.room} min={0.55} grow className="flex flex-col gap-4 low:gap-2.5">
           <div className="flex shrink-0 flex-col rounded-xl border border-[#e6e7ee] bg-white p-4 shadow-sm low:p-2.5">
             <div className="mb-2 flex shrink-0 flex-wrap items-center justify-between gap-2">
               <p className="text-sm font-extrabold uppercase tracking-wide text-slate-500">Код Пикселя</p>
@@ -509,8 +531,8 @@ function LevelScreen({ station }: { station: Station }) {
                 {count} {lines(count)} · цель — не больше {best}
               </p>
             </div>
-            {/* the whole program is always in sight: when it is long, the cheat sheet gives way and everything gets smaller */}
-            <CodeEditor value={code} onChange={edit} readOnly={playing} active={result ? state.line : null} error={errorLine} />
+            {/* the whole program is always in sight: when it is long, everything gets a little smaller */}
+            <CodeEditor value={code} onChange={edit} readOnly={playing} active={result ? state.line : null} error={errorLine} area={area} />
             <div className="mt-3 flex shrink-0 flex-wrap gap-2 low:mt-2">
               <button
                 type="button"
@@ -530,15 +552,34 @@ function LevelScreen({ station }: { station: Station }) {
             </div>
           </div>
 
-          <div className={`${code.split("\n").length > 10 ? "lg:max-h-[7rem] low:max-h-[7rem]" : ""} min-h-[7rem] shrink overflow-y-auto rounded-xl border border-[#e6e7ee] bg-white p-4 shadow-sm low:p-2.5`}>
+          <div className="rounded-xl border border-[#e6e7ee] bg-white p-4 shadow-sm low:p-2.5">
             <p className="mb-2 text-sm font-extrabold uppercase tracking-wide text-slate-500">Шпаргалка</p>
-            <ul className="grid gap-1.5 sm:grid-cols-2">
-              {known.map((w, i) => (
-                <li key={i} className="flex items-baseline gap-2 px-2 py-1">
-                  <code className="shrink-0 whitespace-nowrap rounded-md bg-[#0f172a] px-2 py-0.5 font-mono text-sm font-bold text-[#a7f3d0]">{w.word}</code>
-                  <span className="text-sm text-slate-500">{w.about}</span>
-                </li>
-              ))}
+            <ul className={`grid sm:grid-cols-[repeat(auto-fill,minmax(min(16.5rem,45%),1fr))] ${known.length > 6 ? "gap-x-1.5 low:-my-1" : "gap-1.5"}`}>
+              {known.map((w, i) => {
+                const row = (
+                  <>
+                    <code className="shrink-0 whitespace-nowrap rounded-md bg-[#0f172a] px-2 py-0.5 font-mono text-sm font-bold text-[#a7f3d0]">{w.word}</code>
+                    <span className="text-sm text-slate-500">{w.about}</span>
+                  </>
+                );
+                return (
+                  <li key={i}>
+                    {pressable ? (
+                      <button
+                        type="button"
+                        disabled={playing}
+                        onMouseDown={(e) => e.preventDefault() /* the cursor stays in the code */}
+                        onClick={() => type(w.word)}
+                        className="flex w-full items-baseline gap-2 rounded-xl px-2 py-1 text-left hover:bg-violet-50"
+                      >
+                        {row}
+                      </button>
+                    ) : (
+                      <div className={`flex items-baseline gap-2 px-2 ${known.length > 6 ? "py-0.5" : "py-1"}`}>{row}</div>
+                    )}
+                  </li>
+                );
+              })}
             </ul>
             {before.length > 0 && (
               <details className="mt-1" open={allWords} onToggle={(e) => setAllWords(e.currentTarget.open)}>
@@ -555,7 +596,7 @@ function LevelScreen({ station }: { station: Station }) {
                 ))}
               </details>
             )}
-            <p className="mt-2 text-xs text-slate-400">Одна команда — одна строка. Tab делает отступ.</p>
+            <p className="mt-2 text-xs text-slate-400">Одна команда — одна строка. {pressable ? "Команду можно напечатать или нажать на неё здесь." : "Tab делает отступ."}</p>
           </div>
         </FitBox>
         </div>
