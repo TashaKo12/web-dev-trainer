@@ -165,7 +165,7 @@ export function StudioEditor({ initial }: { initial: Project }) {
     `inline-flex items-center gap-2 rounded-t-md px-4 py-2 text-sm font-semibold ${on ? "bg-[#1f2028] text-white" : "text-[#9ca3af] hover:text-white"}`;
 
   return (
-    <div className="flex h-[calc(100vh-150px)] min-h-[600px] flex-col overflow-hidden rounded-xl border border-[#2e3039] bg-[#16171d] text-[#e5e7eb] shadow-lg">
+    <div className="flex h-[calc(100vh-4rem)] min-h-[600px] flex-col overflow-hidden rounded-xl border border-[#2e3039] bg-[#16171d] text-[#e5e7eb] shadow-lg">
       {/* tabs */}
       <div className="flex items-end gap-1 overflow-x-auto px-2 pt-2">
         <button type="button" onClick={() => setTab("scene")} className={tabCls(tab === "scene")}>

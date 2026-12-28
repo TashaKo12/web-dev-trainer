@@ -3,7 +3,7 @@ import { TeacherRequestDialog } from "./TeacherRequestDialog";
 import { trainers } from "../trainers/registry";
 import { setTimeTopic } from "../lib/timeTracker";
 import { Link, Outlet, useLocation } from "react-router-dom";
-import { Blocks, Layers, UserRound, type LucideIcon } from "lucide-react";
+import { ArrowLeft, Blocks, Layers, UserRound, type LucideIcon } from "lucide-react";
 import { AnimatedBackground } from "./AnimatedBackground";
 import { PointsBadge } from "./PointsBadge";
 import { AccountButton } from "./AccountButton";
@@ -50,6 +50,22 @@ function SideRail({ pathname }: { pathname: string }) {
   );
 }
 
+/** The way out of an open task: in the corner on a wide screen, above the task on a phone. */
+function BackArrow({ to, label }: { to: string; label: string }) {
+  const cls =
+    "relative z-20 ml-4 mt-3 inline-flex h-10 w-10 items-center justify-center rounded-full border-2 border-slate-200 bg-white text-slate-600 hover:border-indigo-200 hover:text-indigo-600 md:fixed md:left-3 md:top-2 md:m-0 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:border-indigo-400";
+  const icon = <ArrowLeft className="h-5 w-5" strokeWidth={2.4} />;
+  return to === HUB_URL ? (
+    <a href={to} title={label} aria-label={label} className={cls}>
+      {icon}
+    </a>
+  ) : (
+    <Link to={to} title={label} aria-label={label} className={cls}>
+      {icon}
+    </Link>
+  );
+}
+
 export function Layout() {
   const { pathname } = useLocation();
   const account = useAccount();
@@ -73,11 +89,15 @@ export function Layout() {
   const stationDeck = /^\/(beacon|mine|port|spark)\/(\d+|guide)$/.test(pathname);
   // a level is played on one screen: no footer under it, so the page does not scroll
   const level = !!quest?.[2] || (!!game && game[1] !== "studio" && !stationDeck);
+  // an open task (a level, a topic, a project): only the task and an arrow back are on the screen
+  const focus =
+    !locked && !waiting && !closed &&
+    (level || trainers.some((t) => t.path === pathname) || /^\/((python|js|sql|typing|studio)\/.+|hello|internet)$/.test(pathname));
   // before the children measure themselves: the root size depends on it
   useLayoutEffect(() => {
     document.documentElement.toggleAttribute("data-level", level);
     window.dispatchEvent(new Event("resize"));
-  }, [level]);
+  }, [level, focus]);
   const back =
     pathname === "/" || pathname === "" || pathname === "/python" || pathname === "/js" || pathname === "/sql"
       ? null
@@ -110,11 +130,11 @@ export function Layout() {
                 : { to: HUB_URL, label: "Все курсы" };
 
   return (
-    <div className="min-h-screen text-slate-800 md:pl-[4.25rem] dark:text-slate-100">
+    <div className={`min-h-screen text-slate-800 dark:text-slate-100 ${focus ? "" : "md:pl-[4.25rem]"}`}>
       <AnimatedBackground />
       <NewVersionNote />
-      <SideRail pathname={pathname} />
-      <header className="sticky top-0 z-20 border-b border-[#e6e7ee] bg-white dark:border-slate-800/80 dark:bg-slate-950/90 dark:backdrop-blur-md">
+      {focus ? <BackArrow {...(back ?? { to: "/", label: "Назад" })} /> : <SideRail pathname={pathname} />}
+      <header hidden={focus} className="sticky top-0 z-20 border-b border-[#e6e7ee] bg-white dark:border-slate-800/80 dark:bg-slate-950/90 dark:backdrop-blur-md">
         <div className={`flex items-center justify-between gap-3 px-5 sm:px-7 ${level ? "py-3 low:py-1" : "py-3"}`}>
           <a href={HUB_URL} className="flex items-center gap-2.5">
             <span className="flex h-10 w-10 items-center justify-center rounded-full border-2 border-[#5b2ee0] text-[#5b2ee0] dark:border-violet-400 dark:text-violet-300">
@@ -145,10 +165,10 @@ export function Layout() {
         </div>
       </header>
       {/* game levels need room for a big map or the keyboard */}
-      <main className={`animate-fade-in relative z-[15] mx-auto px-5 ${level ? "py-4 low:py-2" : "py-6 sm:py-7"} ${pathname.startsWith("/studio/") ? "max-w-none sm:px-4" : quest?.[2] || game ? "max-w-7xl" : "max-w-6xl"}`}>
+      <main className={`animate-fade-in relative z-[15] mx-auto px-5 ${level ? "py-4 low:py-2" : "py-6 sm:py-7"} ${focus ? "max-md:pt-2 md:!pl-16" : ""} ${pathname.startsWith("/studio/") ? "max-w-none sm:px-4" : quest?.[2] || game ? "max-w-7xl" : "max-w-6xl"}`}>
         {locked ? <SignInGate /> : waiting ? <ApprovalGate teacher={account!.pending} /> : closed ? <CourseClosedGate course={course!} open={account!.courses ?? []} /> : <Outlet />}
       </main>
-      <footer hidden={level} className="mx-auto max-w-6xl px-5 py-10 text-center text-sm text-slate-500 dark:text-slate-600">
+      <footer hidden={level || focus} className="mx-auto max-w-6xl px-5 py-10 text-center text-sm text-slate-500 dark:text-slate-600">
         <p>Сделано для тех, кто делает первые шаги в программировании</p>
         <p className="mt-1 text-xs text-slate-500 dark:text-slate-600">Автор проекта — Татьяна Кондратюк</p>
         {account ? (
